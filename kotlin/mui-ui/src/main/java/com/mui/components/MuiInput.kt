@@ -119,7 +119,7 @@ fun MuiInput(
 @Composable
 internal fun muiInputTextStyle(color: androidx.compose.ui.graphics.Color): TextStyle =
     if (LocalConfiguration.current.screenWidthDp >= 768) {
-        TextStyle(color = color, fontSize = 14.sp, lineHeight = 20.sp)
+        TextStyle(color = color, fontSize = 14.sp, lineHeight = 20.sp, lineHeightStyle = MuiLineHeightStyle)
     } else {
-        TextStyle(color = color, fontSize = 16.sp, lineHeight = 24.sp)
+        TextStyle(color = color, fontSize = 16.sp, lineHeight = 24.sp, lineHeightStyle = MuiLineHeightStyle)
     }

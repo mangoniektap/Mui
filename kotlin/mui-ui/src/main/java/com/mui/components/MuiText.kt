@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -18,6 +19,9 @@ import com.mui.theme.LocalMuiPalette
 
 /** 容器继承给 MuiText 的默认文字样式；显式参数优先。 */
 internal val LocalMuiTextStyle = staticCompositionLocalOf { TextStyle.Default }
+
+/** 显式行高包含首尾两侧的行距，与 CSS 行盒一致。 */
+internal val MuiLineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /**
  * Mui 文本基元：全库文本统一入口（BasicText 封装）。
@@ -55,21 +59,24 @@ fun MuiText(
         contentColor != Color.Unspecified -> contentColor
         else -> LocalMuiPalette.current.foreground
     }
+    val style = LocalMuiTextStyle.current.merge(
+        TextStyle(
+            color = effectiveColor,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            lineHeight = lineHeight,
+            letterSpacing = letterSpacing,
+            textAlign = textAlign ?: TextAlign.Unspecified,
+            textDecoration = textDecoration,
+        ),
+    )
     BasicText(
         text = text,
         modifier = modifier,
-        style = LocalMuiTextStyle.current.merge(
-            TextStyle(
-                    color = effectiveColor,
-                    fontSize = fontSize,
-                    fontWeight = fontWeight,
-                    fontFamily = fontFamily,
-                    lineHeight = lineHeight,
-                    letterSpacing = letterSpacing,
-                    textAlign = textAlign ?: TextAlign.Unspecified,
-                    textDecoration = textDecoration,
-                ),
-            ),
+        style = if (style.lineHeight != TextUnit.Unspecified && style.lineHeightStyle == null) {
+            style.copy(lineHeightStyle = MuiLineHeightStyle)
+        } else style,
         maxLines = maxLines,
         overflow = overflow,
     )

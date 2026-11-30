@@ -519,6 +519,7 @@ private fun SegmentedToggleGroup(
                         fontWeight = FontWeight.Medium,
                         fontFamily = MuiTypography.sans,
                         lineHeight = if (item.icon != null) SEG_STACK_SIZE else metrics.line,
+                        lineHeightStyle = MuiLineHeightStyle,
                     )
                 )
                 Box(
