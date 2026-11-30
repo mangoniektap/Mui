@@ -21,7 +21,11 @@ import com.mui.theme.LocalMuiPalette
 internal val LocalMuiTextStyle = staticCompositionLocalOf { TextStyle.Default }
 
 /** 显式行高包含首尾两侧的行距，与 CSS 行盒一致。 */
-internal val MuiLineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+internal val MuiLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
+    mode = LineHeightStyle.Mode.Tight,
+)
 
 /**
  * Mui 文本基元：全库文本统一入口（BasicText 封装）。
