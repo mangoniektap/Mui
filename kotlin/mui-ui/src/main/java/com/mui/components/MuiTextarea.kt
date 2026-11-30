@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.LocalIsDark
 import com.mui.token.MuiRadius
@@ -52,6 +51,7 @@ fun MuiTextarea(
     val isInvalid = invalid || LocalMuiFormFieldInvalid.current
     val borderColor = if (isInvalid) palette.destructive else palette.input
     val background = if (LocalIsDark.current) palette.input.copy(alpha = palette.input.alpha * 0.30f) else Color.Transparent
+    val inputStyle = muiInputTextStyle(palette.foreground)
 
     Box(
         modifier = modifier
@@ -69,13 +69,15 @@ fun MuiTextarea(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled,
-            textStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = palette.foreground),
+            textStyle = inputStyle,
             cursorBrush = SolidColor(palette.primary),
             interactionSource = interactionSource,
             decorationBox = { inner ->
                 Box {
                     if (value.isEmpty() && placeholder != null) {
-                        MuiText(text = placeholder, color = palette.mutedForeground)
+                        CompositionLocalProvider(LocalMuiTextStyle provides inputStyle) {
+                            MuiText(text = placeholder, color = palette.mutedForeground)
+                        }
                     }
                     inner()
                 }

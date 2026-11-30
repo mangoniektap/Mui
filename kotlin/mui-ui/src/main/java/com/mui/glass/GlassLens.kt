@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -59,7 +60,7 @@ data class GlassShadowParams(val color: Color, val dx: Float, val dy: Float, val
  * 画布的固定 margin 导致轮廓被切平，还会拖出 300ms+ 的慢动作回落）。
  */
 class GlassInertiaState {
-    /** 最近一次量到的节点位置（root 坐标） */
+    /** 最近一次量到的节点位置，以调用方提供的参考容器为准。 */
     var position: Offset = Offset.Zero
 
     private var _strain by mutableFloatStateOf(0f)
@@ -206,6 +207,8 @@ internal fun GlassLens(
     lensCompress: Float? = null,
     lensDecay: Float? = null,
     shadow: GlassShadowLevel = GlassShadowLevel.SM,
+    pressChangesSurface: Boolean = false,
+    motionPosition: Offset? = null,
     ink: (DrawScope.() -> Unit)? = null,
     backdrop: DrawScope.() -> Unit,
 ) {
@@ -218,6 +221,7 @@ internal fun GlassLens(
     val input = rememberGraphicsLayer()
     val inertia = remember { GlassInertiaState() }
     val frameTick = remember { mutableIntStateOf(0) }
+    val relativeMotionPosition by rememberUpdatedState(motionPosition)
 
     // 按压进度：easeOutQuad，时长 = --glass-press-duration
     val press = remember { Animatable(0f) }
@@ -237,11 +241,14 @@ internal fun GlassLens(
         animationSpec = tween(GlassTokens.bodyDurationMs.roundToInt(), easing = EaseOut),
     )
 
-    LaunchedEffect(live, motion) {
+    LaunchedEffect(live, motion, densityScale) {
         if (motion <= 0) inertia.reset()
         while (live || motion > 0) {
             val nanos = withFrameNanos { it }
-            if (motion > 0) inertia.step(nanos, motion)
+            if (motion > 0) {
+                relativeMotionPosition?.let { inertia.position = it / densityScale }
+                inertia.step(nanos, motion)
+            }
             if (live) frameTick.value++
         }
     }
@@ -252,7 +259,7 @@ internal fun GlassLens(
         modifier
             .onGloballyPositioned {
                 val position = it.localToRoot(Offset.Zero)
-                inertia.position = position / densityScale
+                if (motionPosition == null) inertia.position = position / densityScale
                 if (source != null) lensOrigin = position
             }
             .drawWithCache {
@@ -261,7 +268,12 @@ internal fun GlassLens(
                 if (width == 0 || height == 0) return@drawWithCache onDrawBehind {}
 
                 val dpr = density
-                val pressSwell = GlassTokens.pressSwell * (lens ?: press.value)
+                val pressProgress = (lens ?: press.value).coerceIn(0f, 1f)
+                val pressSwell = GlassTokens.pressSwell * pressProgress
+                val grayOpacity = if (pressChangesSurface) 1f - pressProgress else gray
+                val glassShadow = shadowSpec?.color?.let { color ->
+                    if (pressChangesSurface) color.copy(alpha = color.alpha * pressProgress) else color
+                } ?: Color.Transparent
                 val centers = FloatArray(GLASS_SHAPE_MAX * 2) { -1e4f }
                 val halves = FloatArray(GLASS_SHAPE_MAX * 2)
                 val radii = FloatArray(GLASS_SHAPE_MAX)
@@ -287,9 +299,9 @@ internal fun GlassLens(
                 shader.setFloatUniform("uSpan", GlassTokens.lensSpan)
                 shader.setFloatUniform("uDecay", lensDecay ?: GlassTokens.lensDecay)
                 shader.setFloatUniform("uBody", jade)
-                shader.setFloatUniform("uGray", gray)
+                shader.setFloatUniform("uGray", grayOpacity)
                 shader.setColorUniform("uGrayColor", glassPalette.grayColor.toArgb())
-                shader.setFloatUniform("uAlpha", 1f - (1f - GlassTokens.grayAlpha) * gray)
+                shader.setFloatUniform("uAlpha", 1f - (1f - GlassTokens.grayAlpha) * grayOpacity)
                 shader.setColorUniform("uBodyColor", glassPalette.bodyColor.toArgb())
                 shader.setFloatUniform("uBodyShade", GlassTokens.bodyShade)
                 shader.setFloatUniform("uBodyPeak", GlassTokens.bodyPeak)
@@ -306,7 +318,7 @@ internal fun GlassLens(
                 shader.setFloatUniform("uDpr", dpr)
                 shader.setFloatUniform("uFill", if (fillOutside) 1f else 0f)
                 shader.setFloatUniform("uHasInk", if (ink == null) 0f else 1f)
-                shader.setColorUniform("uShadowColor", shadowSpec?.color?.toArgb() ?: android.graphics.Color.TRANSPARENT)
+                shader.setColorUniform("uShadowColor", glassShadow.toArgb())
                 shader.setFloatUniform("uShadowOffset", shadowSpec?.dx?.toPx() ?: 0f, shadowSpec?.dy?.toPx() ?: 0f)
                 shader.setFloatUniform("uShadowBlur", shadowSpec?.blur?.toPx() ?: 0f)
                 input.renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "uTex").asComposeRenderEffect()

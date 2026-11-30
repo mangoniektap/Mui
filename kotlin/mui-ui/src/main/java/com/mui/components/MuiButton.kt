@@ -100,6 +100,7 @@ fun MuiButton(
 
     Box(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.5f)
             .then(if (variant == ButtonVariant.Outline) Modifier.muiElevation("xs", shape) else Modifier)
             .muiFocusRing(interactionSource, shape, invalid)
             .clip(shape)
@@ -111,8 +112,7 @@ fun MuiButton(
                 enabled = enabled,
                 onClick = onClick,
             )
-            .then(sizeModifier)
-            .then(if (!enabled) Modifier.alpha(0.5f) else Modifier),
+            .then(sizeModifier),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(

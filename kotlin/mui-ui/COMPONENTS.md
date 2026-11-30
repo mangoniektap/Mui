@@ -36,7 +36,7 @@
 
 ## 顶栏和底栏磨砂
 
-在视口级 `GlassBackdrop` 的 `content` 槽中调用 `MuiBarSurface`。把需要参与模糊的页面内容放进 `background`，把标题、操作按钮等前景放进栏的槽中。`bottom = true` 时栏贴底，宽视口默认给左侧栏留出 240dp。页面没有侧栏时可传 `wideBottomInset = 0.dp`。
+在视口级 `GlassBackdrop` 的 `content` 槽中调用 `MuiBarSurface`。把需要参与模糊的页面内容放进 `background`，把标题、操作按钮等前景放进栏的槽中。`bottom = true` 时栏贴底，宽视口默认给左侧栏留出 240dp。页面没有侧栏时可传 `wideBottomInset = 0.dp`。`contained = true` 时由父容器提供栏的大小和位置，`tint` 可覆盖默认的 `muted` 80% 着色。
 
 ```kotlin
 GlassBackdrop(Modifier.fillMaxSize(), background = { PageContent() }) {
@@ -44,3 +44,5 @@ GlassBackdrop(Modifier.fillMaxSize(), background = { PageContent() }) {
     MuiBarSurface(bottom = true, wideBottomInset = 0.dp)
 }
 ```
+
+对于会裁切内容的单独滚动区，在 `verticalScroll` 之前加 `Modifier.muiScrollBarFrost(scrollState)`，或把它传给 `LazyColumn` 的 `modifier`。自管理滚动距离的 `AndroidView` 可以传两个边界回调和视口表面色。滚动区与固定栏共用采样和指数遮罩，滚动区外沿渐变到视口表面色。

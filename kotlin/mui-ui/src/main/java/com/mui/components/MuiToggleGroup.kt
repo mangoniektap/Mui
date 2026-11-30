@@ -65,7 +65,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mui.glass.EaseOutQuad
-import com.mui.glass.GlassBody
 import com.mui.glass.GlassLens
 import com.mui.glass.GlassShadowLevel
 import com.mui.glass.GlassTokens
@@ -354,14 +353,15 @@ private fun SegmentedToggleGroup(
 
     val pressProgress = remember { Animatable(0f) }
     var pressSequence by remember { mutableIntStateOf(0) }
-    var pressed by remember { mutableStateOf(false) }
-    LaunchedEffect(pressSequence) {
+    var pressCancelled by remember { mutableStateOf(false) }
+    LaunchedEffect(pressSequence, pressCancelled) {
         if (pressSequence == 0) return@LaunchedEffect
         val animation = tween<Float>(GlassTokens.pressDurationMs.roundToInt(), easing = EaseOutQuad)
-        pressProgress.animateTo(1f, animation)
-        // 快速点击也完整播放一次外鼓，按住不放时停在峰值。
-        snapshotFlow { drag == null }.first { it }
-        pressed = false
+        if (!pressCancelled) {
+            pressProgress.animateTo(1f, animation)
+            // 快速点击也完整播放一次外鼓，按住不放时停在峰值。
+            snapshotFlow { drag == null }.first { it }
+        }
         pressProgress.animateTo(0f, animation)
     }
 
@@ -443,8 +443,9 @@ private fun SegmentedToggleGroup(
                     // web: 拖动基准就用"按下的那一段"，与刚提交的选中段同源。
                     var d = DragState(x0 = down.position.x, baseX = seg.x, w = seg.w, dx = 0f, moved = false)
                     drag = d
-                    pressed = true
+                    pressCancelled = false
                     pressSequence++
+                    var released = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -459,13 +460,19 @@ private fun SegmentedToggleGroup(
                                 d = d.copy(dx = dx, moved = moved)
                                 drag = d
                             }
-                            if (!change.pressed) break
+                            if (!change.pressed) {
+                                released = true
+                                break
+                            }
                         }
                     } finally {
                         // web: handlePointerUp —— 没真拖起来就当普通点击（选中值已经切过了）；
                         //      真拖起来了就按"玻璃中心落在哪一段"吸附提交。
                         drag = null
-                        if (d.moved) {
+                        if (!released) {
+                            pressCancelled = true
+                            swallowClick = false
+                        } else if (d.moved) {
                             val endX = clampLive(d.baseX + d.dx)
                             // 先把渲染位置落到松手点，动画再从这儿起步（= CSS 从当前值过渡）
                             glassX = endX
@@ -620,13 +627,14 @@ private fun SegmentedToggleGroup(
                     ),
                 live = true,
                 motion = 3,
-                // web: `body={pressed ? "transparent" : "gray"}` `shadow={pressed ? "sm" : "none"}`
-                body = if (pressed) GlassBody.TRANSPARENT else GlassBody.GRAY,
                 lens = pressProgress.value,
+                // 段内位移驱动惯性；页面滚动时，灰度和阴影仍只跟随按压进度。
+                motionPosition = Offset(originX.toFloat(), originY.toFloat()),
+                pressChangesSurface = true,
                 // web: `[--glass-lens-compress:0.10] [--glass-lens-decay:0.7]`
                 lensCompress = 0.10f,
                 lensDecay = 0.7f,
-                shadow = if (pressed) GlassShadowLevel.SM else GlassShadowLevel.NONE,
+                shadow = GlassShadowLevel.SM,
                 shapes = shapes,
                 backdrop = {
                     drawSegmentedTrack(

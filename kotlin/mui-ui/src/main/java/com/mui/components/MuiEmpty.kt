@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,13 +42,14 @@ fun MuiEmpty(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val padding = if (LocalConfiguration.current.screenWidthDp >= 768) 48.dp else 24.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent, RoundedCornerShape(MuiRadius.lg))
-            .padding(24.dp),
+            .padding(padding),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         content = content,
     )
 }
@@ -63,7 +66,7 @@ fun MuiEmptyHeader(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.widthIn(max = 384.dp).fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
@@ -85,11 +88,12 @@ fun MuiEmptyMedia(
 ) {
     val palette = LocalMuiPalette.current
     when (variant) {
-        EmptyMediaVariant.Default -> Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        EmptyMediaVariant.Default -> Box(modifier = modifier.padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
             content()
         }
         EmptyMediaVariant.Icon -> Box(
             modifier = modifier
+                .padding(bottom = 8.dp)
                 .size(40.dp)
                 .background(palette.muted, RoundedCornerShape(MuiRadius.lg)),
             contentAlignment = Alignment.Center,
@@ -116,6 +120,8 @@ fun MuiEmptyTitle(
         text = text,
         modifier = modifier,
         fontSize = 18.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.45).sp,
         fontWeight = FontWeight.Medium,
         textAlign = TextAlign.Center,
     )
@@ -137,7 +143,7 @@ fun MuiEmptyDescription(
         modifier = modifier,
         color = LocalMuiPalette.current.mutedForeground,
         fontSize = 14.sp,
-        lineHeight = 22.sp,
+        lineHeight = 22.75.sp,
         textAlign = TextAlign.Center,
     )
 }
@@ -155,7 +161,7 @@ fun MuiEmptyContent(
 ) {
     CompositionLocalProvider(LocalMuiContentColor provides LocalMuiPalette.current.foreground) {
         Column(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.widthIn(max = 384.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,

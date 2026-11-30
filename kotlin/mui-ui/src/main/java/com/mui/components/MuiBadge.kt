@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,17 +42,21 @@ fun MuiBadge(
 
     Row(
         modifier = modifier
+            .clip(shape)
             .background(surface.background, shape)
             .then(
                 if (variant == BadgeVariant.Outline) {
                     Modifier.border(1.dp, palette.border, shape)
                 } else Modifier
             )
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        CompositionLocalProvider(LocalMuiContentColor provides surface.foreground) {
+        CompositionLocalProvider(
+            LocalMuiContentColor provides surface.foreground,
+            LocalMuiTextStyle provides muiBadgeTextStyle(),
+        ) {
             content()
         }
     }

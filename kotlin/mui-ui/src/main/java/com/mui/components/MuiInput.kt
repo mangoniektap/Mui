@@ -13,13 +13,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +64,7 @@ fun MuiInput(
     val shape = RoundedCornerShape(MuiRadius.md)
     val isInvalid = invalid || LocalMuiFormFieldInvalid.current
     val submit = LocalMuiFormSubmit.current
+    val inputStyle = muiInputTextStyle(palette.foreground)
     val borderColor = if (isInvalid) palette.destructive else palette.input
     val controlBackground = if (isDark) {
         palette.input.copy(alpha = palette.input.alpha * 0.30f)
@@ -91,16 +91,15 @@ fun MuiInput(
             singleLine = singleLine,
             keyboardOptions = keyboardOptions,
             keyboardActions = if (submit == null) KeyboardActions.Default else KeyboardActions(onDone = { submit() }),
-            textStyle = TextStyle(
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = palette.foreground,
-            ),
+            textStyle = inputStyle,
             cursorBrush = SolidColor(palette.primary),
             visualTransformation = visualTransformation,
             interactionSource = interactionSource,
             decorationBox = { inner ->
-                CompositionLocalProvider(LocalMuiContentColor provides palette.mutedForeground) {
+                CompositionLocalProvider(
+                    LocalMuiContentColor provides palette.mutedForeground,
+                    LocalMuiTextStyle provides inputStyle,
+                ) {
                     androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (value.isEmpty() && placeholder != null) {
@@ -115,3 +114,12 @@ fun MuiInput(
         )
     }
 }
+
+/** 输入正文和占位文字共用 Web 的移动端与宽屏字号。 */
+@Composable
+internal fun muiInputTextStyle(color: androidx.compose.ui.graphics.Color): TextStyle =
+    if (LocalConfiguration.current.screenWidthDp >= 768) {
+        TextStyle(color = color, fontSize = 14.sp, lineHeight = 20.sp)
+    } else {
+        TextStyle(color = color, fontSize = 16.sp, lineHeight = 24.sp)
+    }

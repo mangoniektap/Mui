@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,8 @@ fun MuiScrollArea(
     val visible = overflow && (hovered || state.isScrollInProgress || dragging)
     val alpha by animateFloatAsState(if (visible) 1f else 0f, label = "scrollbarAlpha")
     val color = LocalMuiPalette.current.border
+    val inset = with(LocalDensity.current) { 1.dp.toPx() }
+    val minimumThumb = with(LocalDensity.current) { 18.dp.toPx() }
     val scroll = if (vertical) Modifier.verticalScroll(state) else Modifier.horizontalScroll(state)
 
     Box(modifier.hoverable(hoverSource)) {
@@ -65,9 +68,10 @@ fun MuiScrollArea(
             val direction = if (rtl) -1f else 1f
             val dragState = rememberDraggableState { delta ->
                 val viewport = state.viewportSize.toFloat()
-                val thumb = scrollThumbSize(viewport, state.maxValue)
-                if (viewport > thumb) {
-                    state.dispatchRawDelta(delta * direction * state.maxValue / (viewport - thumb))
+                val track = (viewport - 2 * inset).coerceAtLeast(0f)
+                val thumb = scrollThumbSize(track, viewport, state.maxValue, minimumThumb)
+                if (track > thumb) {
+                    state.dispatchRawDelta(delta * direction * state.maxValue / (track - thumb))
                 }
             }
             val barSize = if (vertical) {
@@ -76,15 +80,17 @@ fun MuiScrollArea(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp)
             }
             Box(barSize.drawBehind {
+                val overflowPixels = state.maxValue
+                if (overflowPixels !in 1 until Int.MAX_VALUE) return@drawBehind
                 val length = if (vertical) size.height else size.width
-                val thumb = scrollThumbSize(length, state.maxValue)
-                val fraction = state.value.toFloat() / state.maxValue
-                val offset = (length - thumb) * if (rtl) 1f - fraction else fraction
+                val track = (length - 2 * inset).coerceAtLeast(0f)
+                val thumb = scrollThumbSize(track, state.viewportSize.toFloat(), overflowPixels, minimumThumb)
+                val fraction = state.value.toFloat() / overflowPixels
+                val offset = inset + (track - thumb) * if (rtl) 1f - fraction else fraction
                 val thickness = 7.dp.toPx()
-                val inset = 1.dp.toPx()
                 drawRoundRect(
                     color = color.copy(alpha = color.alpha * alpha),
-                    topLeft = if (vertical) Offset(size.width - thickness - inset, offset) else Offset(offset, inset),
+                    topLeft = if (vertical) Offset(size.width - thickness - inset, offset) else Offset(offset, 2 * inset),
                     size = if (vertical) Size(thickness, thumb) else Size(thumb, thickness),
                     cornerRadius = CornerRadius(thickness / 2),
                 )
@@ -99,8 +105,8 @@ fun MuiScrollArea(
     }
 }
 
-private fun scrollThumbSize(viewport: Float, overflow: Int): Float =
-    if (viewport <= 0f) 0f else (viewport * viewport / (viewport + overflow)).coerceIn(minOf(18f, viewport), viewport)
+private fun scrollThumbSize(track: Float, viewport: Float, overflow: Int, minimum: Float): Float =
+    (track * viewport / (viewport + overflow)).coerceIn(minOf(minimum, track), track)
 
 /** 横向滚动区快捷（占满宽） */
 @Composable

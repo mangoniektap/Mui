@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -43,7 +44,6 @@ import com.mui.theme.rememberMuiInteractionSource
 
 // TODO: web 的 AttachmentTrigger（整条覆盖的透明按钮层）未移植，用 onClick 参数替代。
 // TODO: web 的按子件有无切换内边距（has-data-slot 条件 padding）简化为统一内边距。
-// TODO: web 的 uploading/processing shimmer 动画未移植。
 
 /** 附件状态（attachment.tsx 的 state） */
 enum class AttachmentState { Idle, Uploading, Processing, Error, Done }
@@ -176,7 +176,7 @@ private fun gapOfAttachment(size: AttachmentSize) = when (size) {
  * 附件媒体：方形图标/缩略图方位（error 态转 destructive 底）。
  *
  * @param modifier 布局修饰
- * @param variant 媒体档位（仅标记：Image 由调用方放图片内容）
+ * @param variant 媒体档位；图片在上传、处理和出错时降低透明度。
  * @param content 媒体内容（Canvas 文件图标或图片）
  */
 @Composable
@@ -190,6 +190,9 @@ fun MuiAttachmentMedia(
     val state = LocalMuiAttachmentState.current
     val orientation = LocalMuiAttachmentOrientation.current
     val isError = state == AttachmentState.Error
+    val imageAlpha = if (variant == AttachmentMediaVariant.Image && state != AttachmentState.Done && state != AttachmentState.Idle) {
+        0.6f
+    } else 1f
 
     fun frac(c: Color, f: Float) = c.copy(alpha = c.alpha * f)
     val edge = when (size) {
@@ -207,6 +210,7 @@ fun MuiAttachmentMedia(
         Box(
             modifier = modifier
                 .then(mediaModifier)
+                .alpha(imageAlpha)
                 .background(
                     if (isError) frac(palette.destructive, 0.10f) else palette.muted,
                     shape,

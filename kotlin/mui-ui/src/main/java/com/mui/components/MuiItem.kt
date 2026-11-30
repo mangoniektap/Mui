@@ -11,22 +11,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.token.MuiRadius
 import com.mui.theme.muiFocusRing
@@ -135,8 +133,8 @@ fun MuiItemMedia(
         ItemMediaVariant.Icon -> Box(
             modifier = modifier
                 .size(32.dp)
-                .background(palette.muted, RoundedCornerShape(6.dp))
-                .border(1.dp, palette.border, RoundedCornerShape(6.dp)),
+                .background(palette.muted, RoundedCornerShape(MuiRadius.sm))
+                .border(1.dp, palette.border, RoundedCornerShape(MuiRadius.sm)),
             contentAlignment = Alignment.Center,
         ) {
             content()
@@ -144,7 +142,7 @@ fun MuiItemMedia(
         ItemMediaVariant.Image -> Box(
             modifier = modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(6.dp)),
+                .clip(RoundedCornerShape(MuiRadius.sm)),
             contentAlignment = Alignment.Center,
         ) {
             content()
@@ -185,7 +183,7 @@ fun MuiItemTitle(
         text = text,
         modifier = modifier,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 19.25.sp,
         fontWeight = FontWeight.Medium,
     )
 }
@@ -208,6 +206,7 @@ fun MuiItemDescription(
         fontSize = 14.sp,
         lineHeight = 20.sp,
         maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

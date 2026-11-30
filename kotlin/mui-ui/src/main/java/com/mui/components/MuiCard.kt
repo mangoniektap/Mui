@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.token.MuiRadius
@@ -32,35 +35,41 @@ fun MuiCard(
 ) {
     val palette = LocalMuiPalette.current
     val shape = RoundedCornerShape(MuiRadius.xl)
-    Column(
-        modifier = modifier
-            .background(palette.card, shape)
-            .border(1.dp, palette.border, shape)
-            .muiElevation("sm", shape)
-            .padding(vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        content = content,
-    )
+    CompositionLocalProvider(LocalMuiContentColor provides palette.cardForeground) {
+        Column(
+            modifier = modifier
+                .muiElevation("sm", shape)
+                .background(palette.card, shape)
+                .border(1.dp, palette.border, shape)
+                .padding(1.dp)
+                .padding(vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            content = content,
+        )
+    }
 }
 
 /**
  * 卡片头区：标题 + 描述 + 右侧动作，水平 24dp 内边距。
  *
- * @param content 头区内容（建议 CardTitle / CardDescription / CardAction 组合）
+ * @param action 标题右侧的操作槽。
+ * @param content 纵向排布的标题和描述。
  */
 @Composable
 fun MuiCardHeader(
     modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    androidx.compose.foundation.layout.Row(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        content()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        action?.invoke()
     }
 }
 
@@ -73,7 +82,9 @@ fun MuiCardTitle(
     MuiText(
         text = text,
         modifier = modifier,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 16.sp,
     )
 }
 
@@ -87,6 +98,8 @@ fun MuiCardDescription(
         text = text,
         modifier = modifier,
         color = LocalMuiPalette.current.mutedForeground,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
     )
 }
 

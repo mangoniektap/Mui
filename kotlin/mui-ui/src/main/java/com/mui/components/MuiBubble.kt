@@ -4,12 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -22,13 +23,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mui.theme.LocalIsDark
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.token.MuiRadius
 
-// TODO: web 的 tinted 用 oklch(from primary) 动态调色，这里以 mui100/mui800 令牌近似。
 // TODO: web 的悬停变色（气泡为可点元素时）与 focus ring 未移植（内容为普通布局）。
 // TODO: BubbleReactions 的绝对定位（浮出气泡外）未移植，仅提供浮标外观，位置由调用方摆。
 
@@ -65,7 +68,7 @@ fun MuiBubbleGroup(
 /**
  * 气泡容器：最多占 80% 宽，End 对齐时靠右（web 的 Bubble）。
  * 输入 variant + align + 内容槽；输出定宽约束的气泡列。
- * 硬约束：宽度上限 80% 用 fillMaxWidth(0.8f)+wrapContentWidth 实现；Ghost 档不限宽。
+ * 硬约束：内容按实际大小排布，Ghost 档可占整行。
  *
  * @param modifier 布局修饰
  * @param variant 外观档位（默认 Default）
@@ -79,14 +82,21 @@ fun MuiBubble(
     align: MessageAlign = MessageAlign.Start,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val widthLimit = if (variant == BubbleVariant.Ghost) Modifier else Modifier.fillMaxWidth(0.8f)
-    Column(
-        modifier = modifier
-            .then(widthLimit)
-            .wrapContentWidth(if (align == MessageAlign.End) Alignment.End else Alignment.Start),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = content,
-    )
+    val alignEnd = align == MessageAlign.End || LocalMuiMessageAlign.current == MessageAlign.End
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart,
+    ) {
+        val widthLimit = if (variant == BubbleVariant.Ghost) Modifier else Modifier.widthIn(max = maxWidth * 0.8f)
+        CompositionLocalProvider(LocalMuiBubbleVariant provides variant) {
+            Column(
+                modifier = widthLimit,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+                content = content,
+            )
+        }
+    }
 }
 
 /**
@@ -118,7 +128,6 @@ fun MuiBubbleContent(
                     Modifier.border(1.dp, palette.border, shape)
                 } else Modifier
             )
-            .clip(shape)
             .then(
                 if (tail && !ghost) {
                     Modifier.drawBehind {
@@ -134,9 +143,13 @@ fun MuiBubbleContent(
                     }
                 } else Modifier
             )
-            .then(if (ghost) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 8.dp)),
+            .clip(shape)
+            .then(if (ghost) Modifier else Modifier.padding(horizontal = 13.dp, vertical = 9.dp)),
     ) {
-        CompositionLocalProvider(LocalMuiContentColor provides surface.foreground) {
+        CompositionLocalProvider(
+            LocalMuiContentColor provides surface.foreground,
+            LocalMuiTextStyle provides TextStyle(fontSize = 14.sp, lineHeight = 22.75.sp),
+        ) {
             content()
         }
     }
@@ -154,7 +167,7 @@ private fun bubbleContentSurface(
         BubbleVariant.Secondary -> BubbleContentSurface(palette.secondary, palette.secondaryForeground, false)
         BubbleVariant.Muted -> BubbleContentSurface(palette.muted, palette.foreground, false)
         BubbleVariant.Tinted -> BubbleContentSurface(
-            background = if (isDark) palette.mui800 else palette.mui100,
+            background = tintedBubbleColor(palette.primary, isDark),
             foreground = palette.foreground,
             showBorder = false,
         )
@@ -166,6 +179,12 @@ private fun bubbleContentSurface(
             showBorder = false,
         )
     }
+}
+
+private fun tintedBubbleColor(primary: Color, isDark: Boolean): Color {
+    val lab = primary.convert(ColorSpaces.Oklab)
+    return Color(if (isDark) 0.3f else 0.93f, lab.green * 0.4f, lab.blue * 0.4f, 1f, ColorSpaces.Oklab)
+        .convert(ColorSpaces.Srgb)
 }
 
 /**
