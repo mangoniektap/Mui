@@ -73,6 +73,7 @@ import {
 import {
   CarouselSection,
   ChartSection,
+  MwallpaperSection,
   ResizableSection,
   ScrollAreaSection,
   SidebarSection,
@@ -102,7 +103,7 @@ export type Section = {
   label: string;
   en: string;
   group: (typeof GROUP_ORDER)[number];
-  desc: string;
+  desc?: string;
   render: ComponentType;
 };
 
@@ -583,6 +584,13 @@ export const sections: Section[] = [
     group: "布局",
     desc: "应用侧边栏菜单片段。",
     render: SidebarSection,
+  },
+  {
+    id: "mwallpaper",
+    label: "壁纸",
+    en: "Mwallpaper",
+    group: "布局",
+    render: MwallpaperSection,
   },
 
   {

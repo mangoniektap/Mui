@@ -16,28 +16,6 @@ Mui/
 └── kotlin/                 # Kotlin 实现
 ```
 
-### 如何管理
-
-#### 组件库仓库第一次上传
-
-```bash
-git init                              # 把当前目录变成 git 仓库（已有 .git 就跳过）
-git remote add origin <https://github.com/mangoniektap/Mui.git>        # 记住远端地址（https 或 git@ 都行）
-git branch -M main                    # 把当前分支改名为 main
-git add -A                            # 把所有文件放进暂存区（先确认 .gitignore 排掉了 node_modules / build）
-git commit -m "init: Mui 组件库"        # 在本地记一个版本
-git push -u origin main               # 推上去；-u 让以后直接 git push 就行
-```
-
-#### 组件库日常改完上传
-
-```bash
-git status                            # 看改了哪些，检查有没有被误标删除的文件
-git add -A                            # 暂存全部改动（只想提交部分就把 -A 换成具体路径）
-git commit -m "feat: 说明改了什么"     # 本地记账
-git push origin main                  # 推到 GitHub，消费方才拉得到
-```
-
 #### 登记子模块
 
 在接入项目的 Git 根目录执行一次。将本仓库的 [同步脚本](integrations/sync-mui.sh) 保存为接入项目的 `scripts/sync-mui.sh`，并随项目提交。Windows 使用 Git for Windows 随附的 shell。
@@ -50,7 +28,17 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 
 在接入项目的 `.gitattributes` 中添加 `scripts/sync-mui.sh text eol=lf`。已接入的项目可以沿用现有子模块路径 `libs/mui`。旧配置如果使用了 sparse checkout 或浅克隆，请执行 `git -C libs/mui sparse-checkout disable`，并仅在浅克隆时执行 `git -C libs/mui fetch --unshallow origin`。
 
-构建会自动初始化普通克隆中尚未检出的子模块，使用 Git SHA 检查 `origin/main`，有更新时快进到新提交。脚本会显示实际使用的 SHA。子模块含本地改动、检出开发分支、提交无法快进或 Git 操作失败时，构建会报错。需要记录已验证的版本时，执行 `git add libs/mui` 并提交。发布到 Mui 的 `main` 前，请验证 Web 和 Android 构建，以便接入项目直接使用最新提交。
+克隆接入项目后，执行 `git submodule update --init -- libs/mui` 检出项目记录的版本。IDE 同步、开发服务器和构建直接使用本地子模块。
+
+#### 检查与更新 Mui
+
+需要检查更新时，从接入项目根目录运行 `sh ./scripts/sync-mui.sh android` 或 `sh ./scripts/sync-mui.sh web`。同步脚本按以下顺序处理：
+
+1. 用 `git -C libs/mui rev-parse HEAD` 读取本地提交 SHA。
+2. 用 `git -C libs/mui ls-remote --exit-code --refs origin refs/heads/main` 查询远端提交 SHA。这一步需要联网，只查询引用。
+3. 两个 SHA 一致时直接使用本地版本。SHA 不同时才执行 `git fetch`，确认可以快进后切到新提交。
+
+脚本会输出实际使用的 SHA。远端查询失败时，本地检出仍可供构建使用。子模块包含本地修改、检出了开发分支或无法快进时，同步脚本会提示并停止。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
 
 ### Android 接入
 
@@ -59,18 +47,12 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 将下方代码添加到接入项目的 `settings.gradle.kts`。放在 `pluginManagement` 和 `plugins` 块之后、引用 Mui 的位置之前。Android Studio 和 Gradle 命令行共用这个设置。
 
 ```kotlin
-val muiSync = providers.exec {
-    workingDir(settingsDir)
-    commandLine("git", "-c", "alias.mui-sync=!sh ./scripts/sync-mui.sh", "mui-sync", "android")
-    isIgnoreExitValue = true
+val muiBuild = file("libs/mui/kotlin")
+if (!muiBuild.resolve("settings.gradle.kts").isFile) {
+    throw GradleException("Mui 子模块未初始化。请在项目根目录运行 git submodule update --init -- libs/mui")
 }
-val muiRevision = muiSync.standardOutput.asText.get().trim()
-if (muiSync.result.get().exitValue != 0) {
-    throw GradleException(muiSync.standardError.asText.get().trim())
-}
-println("[Mui] $muiRevision")
 
-includeBuild("libs/mui/kotlin") {
+includeBuild(muiBuild) {
     dependencySubstitution {
         substitute(module("com.mui:mui-ui")).using(project(":mui-ui"))
     }
@@ -87,21 +69,19 @@ dependencies {
 
 ### Web 接入
 
-在接入项目的 `package.json` 中配置构建钩子。
+在接入项目的 `package.json` 中添加独立的同步命令。
 
 ```json
 {
   "scripts": {
     "mui:sync": "git -c \"alias.mui-sync=!sh ./scripts/sync-mui.sh\" mui-sync web",
-    "predev": "npm run mui:sync",
     "dev": "vite",
-    "prebuild": "npm run mui:sync",
     "build": "tsc && vite build"
   }
 }
 ```
 
-首次运行或 Mui 的 npm 依赖配置更新时，脚本执行 `npm ci` 安装 Mui Web 的依赖。Vite 从子模块读取组件，和应用共用 React 与 React DOM。精确别名需要放在应用的 `@` 别名前。
+首次检出后运行 `npm ci --prefix libs/mui/web` 安装 Mui Web 依赖。后续运行 `npm run mui:sync` 时，脚本会检查并按需重装依赖。Vite 从子模块读取组件，和应用共用 React 与 React DOM。精确别名需要放在应用的 `@` 别名前。
 
 ```ts
 import { fileURLToPath, URL } from "node:url"

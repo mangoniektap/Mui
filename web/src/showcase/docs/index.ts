@@ -15,9 +15,9 @@ export type DocExample = {
 };
 
 export type ComponentDoc = {
-  /** 顶部 import 语句，展示在「组件说明」里 */
+  /** 顶部 import 语句 */
   import: string;
-  summary: string;
+  summary?: string;
   api: ApiRow[];
   examples: DocExample[];
 };

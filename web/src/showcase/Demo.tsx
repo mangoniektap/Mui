@@ -20,6 +20,7 @@ const demoVariants = cva("flex flex-wrap gap-3", {
 export function Demo({
   title,
   hint,
+  actions,
   layout,
   overflow = "hidden",
   className,
@@ -27,6 +28,7 @@ export function Demo({
 }: {
   title: string;
   hint?: string;
+  actions?: React.ReactNode;
   layout?: VariantProps<typeof demoVariants>["layout"];
   /**
    * 卡片默认裁剪溢出，避免圆角处的尖角内容。
@@ -44,13 +46,14 @@ export function Demo({
         overflow === "hidden" ? "overflow-hidden" : "overflow-visible"
       )}
     >
-      <div className="flex items-baseline justify-between gap-4 border-b px-4 py-2.5">
+      <div className={cn("flex justify-between gap-4 border-b px-4 py-2.5", actions ? "items-center" : "items-baseline")}>
         <h2 className="text-[13px] font-medium">{title}</h2>
         {hint ? (
           <span className="font-mono text-[11px] text-muted-foreground">
             {hint}
           </span>
         ) : null}
+        {actions}
       </div>
       <div className={cn("p-5", demoVariants({ layout }), className)}>
         {children}

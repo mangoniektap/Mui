@@ -27,16 +27,18 @@ export function ComponentDoc({ doc }: { doc: ComponentDoc }) {
   return (
     <section className="mt-10 space-y-8 border-t pt-8">
       <div className="space-y-3">
-        <DocHeading id="doc-about">组件说明</DocHeading>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          {doc.summary}
-        </p>
+        <DocHeading id="doc-about">{doc.summary ? "组件说明" : "引入"}</DocHeading>
+        {doc.summary && (
+          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            {doc.summary}
+          </p>
+        )}
         <CodeBlock code={doc.import} lang="tsx" className="max-w-2xl" />
       </div>
 
       <div className="space-y-3">
         <DocHeading id="doc-api">调用方式</DocHeading>
-        <div className="overflow-hidden rounded-lg border">
+        <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b bg-muted/50 text-muted-foreground">

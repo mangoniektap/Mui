@@ -1,5 +1,5 @@
 #!/bin/sh
-# @file 在应用构建前同步 Mui 子模块，并按需安装 Web 依赖。
+# @file 按需检查 Mui 子模块更新，并安装所需的 Web 依赖。
 set -eu
 
 fail() {
@@ -43,9 +43,12 @@ currentBranch=$(git -C "$muiPath" branch --show-current)
 [ -z "$currentBranch" ] || fail "$muiPath is on branch $currentBranch. Detach HEAD before syncing."
 
 currentCommit=$(git -C "$muiPath" rev-parse HEAD)
-git -C "$muiPath" fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' >&2
-remoteCommit=$(git -C "$muiPath" rev-parse refs/remotes/origin/main)
+remoteRef=$(git -C "$muiPath" ls-remote --exit-code --refs origin refs/heads/main) ||
+  fail "Cannot query origin/main. The local Mui checkout is still available."
+remoteCommit=${remoteRef%%[[:space:]]*}
 if [ "$currentCommit" != "$remoteCommit" ]; then
+  git -C "$muiPath" fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' >&2
+  remoteCommit=$(git -C "$muiPath" rev-parse refs/remotes/origin/main)
   git -C "$muiPath" merge-base --is-ancestor "$currentCommit" "$remoteCommit" ||
     fail "$currentCommit cannot fast-forward to origin/main ($remoteCommit)."
   git -C "$muiPath" checkout --quiet --detach "$remoteCommit" >&2

@@ -1,6 +1,16 @@
 import type { ComponentDoc } from "./index";
 
-/** 布局分组（6 个） */
+const wallpaperImport = 'import { Mwallpaper } from "@/components/ui/mwallpaper"';
+const wallpaperApi: ComponentDoc["api"] = [
+  { name: "variant", type: '"starry-night" | "ink-landscape" | "celestial-gate" | "coastal-dusk"', default: '"starry-night"', desc: "选择星涡、烟岚、天阙或暮潮" },
+  { name: "animated", type: "boolean", default: "false", desc: "开启动效" },
+  { name: "animationIntensity", type: "number", default: "按主题", desc: "幅度倍率，范围为 0–4。星涡为 4，烟岚为 2.2，天阙为 1.8" },
+  { name: "className", type: "string", desc: "设置容器尺寸、圆角或定位，默认宽高比为 16:9" },
+  { name: "aria-label", type: "string", desc: "提供图像描述。省略时作为装饰背景" },
+  { name: "onAnimationAvailabilityChange", type: "(available: boolean) => void", desc: "报告当前能否播放动效，用于同步开关状态" },
+];
+
+/** 布局分组 */
 export default {
   "scroll-area": {
     import: 'import { ScrollArea } from "@/components/ui/scroll-area"',
@@ -226,6 +236,33 @@ const data = [
     <main className="p-4">页面内容</main>
   </SidebarInset>
 </SidebarProvider>`,
+      },
+    ],
+  },
+  mwallpaper: {
+    import: wallpaperImport,
+    api: wallpaperApi,
+    examples: [
+      {
+        title: "静态展示",
+        code: `import { Mwallpaper } from "@/components/ui/mwallpaper"
+
+<Mwallpaper aria-label="梵高《星夜》风格壁纸" className="rounded-xl" />`,
+      },
+      {
+        title: "动态背景",
+        code: `import { Mwallpaper } from "@/components/ui/mwallpaper"
+
+<div className="relative isolate min-h-64">
+  <Mwallpaper animated className="absolute inset-0 -z-10 size-full aspect-auto" />
+  <div className="p-6 text-white">页面内容</div>
+</div>`,
+      },
+      {
+        title: "动态山岚",
+        code: `${wallpaperImport}
+
+<Mwallpaper variant="ink-landscape" animated className="aspect-[4/3]" />`,
       },
     ],
   },

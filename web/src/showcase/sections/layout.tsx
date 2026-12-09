@@ -5,6 +5,7 @@ import {
   XAxis,
 } from "recharts";
 import { House, Layers, Palette, Settings } from "lucide-react";
+import { useState } from "react";
 
 import {
   Carousel,
@@ -19,12 +20,14 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { Mwallpaper, type MwallpaperVariant } from "@/components/ui/mwallpaper";
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -40,7 +43,59 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { Demo } from "@/showcase/Demo";
+import { wallpaperPreviews } from "@/showcase/wallpaper-previews";
+
+export function MwallpaperSection() {
+  return (
+    <>
+      {wallpaperPreviews.map(({ id, label, description }) => (
+        <div key={id} id={id} className="scroll-mt-20">
+          <WallpaperPreview variant={id} title={label} label={description} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function WallpaperPreview({ variant, title, label }: {
+  variant: MwallpaperVariant;
+  title: string;
+  label: string;
+}) {
+  const [animated, setAnimated] = useState(false);
+  const [animationAvailable, setAnimationAvailable] = useState(false);
+  const playing = animated && animationAvailable;
+
+  return (
+    <Demo
+      title={title}
+      layout="col"
+      className="gap-0 p-0"
+      actions={
+        <div className="flex items-center gap-2.5 text-xs font-medium">
+          <span className={cn(playing && "text-muted-foreground")}>静态</span>
+          <Switch
+            aria-label={`${title}动效`}
+            checked={playing}
+            disabled={!animationAvailable}
+            onCheckedChange={setAnimated}
+          />
+          <span className={cn(!playing && "text-muted-foreground")}>动态</span>
+        </div>
+      }
+    >
+      <Mwallpaper
+        variant={variant}
+        animated={animated}
+        onAnimationAvailabilityChange={setAnimationAvailable}
+        aria-label={label}
+        className={variant === "coastal-dusk" ? undefined : "aspect-[4/3]"}
+      />
+    </Demo>
+  );
+}
 
 export function ScrollAreaSection() {
   return (

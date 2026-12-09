@@ -8,16 +8,24 @@ import { ComponentDoc } from "@/showcase/ComponentDoc";
 import { componentDocs } from "@/showcase/docs";
 import { cn } from "@/lib/utils";
 import { GROUP_ORDER, sections } from "@/showcase/registry";
+import { wallpaperPreviews } from "@/showcase/wallpaper-previews";
+
+const wallpaperSearchTerms = wallpaperPreviews.map((preview) => `${preview.label} ${preview.id}`).join(" ");
+
+function wallpaperSectionId() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("page") === "wallpaper" || params.has("wallpaper") ? "mwallpaper" : "overview";
+}
 
 export default function App() {
-  const [activeId, setActiveId] = useState("overview");
+  const [activeId, setActiveId] = useState(wallpaperSectionId);
   const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return sections;
     return sections.filter((s) =>
-      `${s.label} ${s.en} ${s.id} ${s.group}`.toLowerCase().includes(q)
+      `${s.label} ${s.en} ${s.id} ${s.group} ${s.id === "mwallpaper" ? wallpaperSearchTerms : ""}`.toLowerCase().includes(q)
     );
   }, [query]);
 
@@ -45,29 +53,57 @@ export default function App() {
       ];
     }
     if (!doc) return [];
+    const previews = active.id === "mwallpaper" ? wallpaperPreviews : [{ id: "sec-demo", label: "展示" }];
     return [
-      { id: "sec-demo", label: "展示" },
-      { id: "doc-about", label: "组件说明" },
+      ...previews,
+      { id: "doc-about", label: doc.summary ? "组件说明" : "引入" },
       { id: "doc-api", label: "调用方式" },
       { id: "doc-usage", label: "调用示例" },
     ];
   }, [active.id, doc]);
 
   useEffect(() => {
+    const syncWallpaperPage = () => setActiveId(wallpaperSectionId());
+    window.addEventListener("popstate", syncWallpaperPage);
+    return () => window.removeEventListener("popstate", syncWallpaperPage);
+  }, []);
+
+  useEffect(() => {
     document.title = `Mui · ${active.label}`;
-    window.scrollTo({ top: 0 });
+    const wallpaperAnchor = active.id === "mwallpaper"
+      ? document.getElementById(window.location.hash.slice(1))
+      : null;
+    if (wallpaperAnchor) wallpaperAnchor.scrollIntoView();
+    else window.scrollTo({ top: 0 });
   }, [active]);
+
+  function selectSection(id: string) {
+    setActiveId(id);
+    const isWallpaper = id === "mwallpaper";
+    if (isWallpaper === (wallpaperSectionId() === "mwallpaper")) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("wallpaper");
+    if (isWallpaper) url.searchParams.set("page", "wallpaper");
+    else if (url.searchParams.get("page") === "wallpaper") url.searchParams.delete("page");
+    url.hash = "";
+    window.history.pushState(null, "", url);
+  }
 
   const hasRail = toc.length > 0;
 
   return (
     <div className="min-h-screen">
-      <TopBar query={query} onQueryChange={setQuery} />
-      <div className="flex">
+      <TopBar
+        query={query}
+        onQueryChange={setQuery}
+        wallpaperActive={active.id === "mwallpaper"}
+        onWallpaperNavigation={() => selectSection(active.id === "mwallpaper" ? "overview" : "mwallpaper")}
+      />
+      <div className="flex py-14">
         <Sidebar
           groups={groups}
           activeId={active.id}
-          onSelect={setActiveId}
+          onSelect={selectSection}
         />
         <main className="min-w-0 flex-1">
           <div className="mx-auto w-full max-w-[68rem] px-6 py-10 md:px-10">
@@ -86,9 +122,9 @@ export default function App() {
                       {active.en}
                     </span>
                   </div>
-                  <p className="max-w-2xl text-sm text-muted-foreground">
-                    {active.desc}
-                  </p>
+                  {active.desc && (
+                    <p className="max-w-2xl text-sm text-muted-foreground">{active.desc}</p>
+                  )}
                 </header>
                 <div id="sec-demo" className="scroll-mt-20">
                   <Active />
