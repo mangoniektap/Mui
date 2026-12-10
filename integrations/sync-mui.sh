@@ -43,6 +43,9 @@ if GIT_TERMINAL_PROMPT=0 git -C "$muiPath" -c credential.interactive=never \
     '+refs/heads/main:refs/remotes/origin/main' >&2; then
   remoteCommit=$(git -C "$muiPath" rev-parse refs/remotes/origin/main)
   if [ "$muiCommit" != "$remoteCommit" ]; then
+    localChanges=$(git -C "$muiPath" status --porcelain --untracked-files=normal)
+    [ -z "$localChanges" ] ||
+      fail "$muiPath has uncommitted changes at $muiCommit. Commit or stash them in the submodule before updating to origin/main ($remoteCommit)."
     git -C "$muiPath" merge-base --is-ancestor "$muiCommit" "$remoteCommit" ||
       fail "Cannot fast-forward $muiCommit to origin/main ($remoteCommit). Sync the local commits first."
     git -C "$muiPath" checkout --quiet --detach "$remoteCommit" >&2 ||

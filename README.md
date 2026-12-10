@@ -36,9 +36,9 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 
 1. 用 `git -C libs/mui rev-parse HEAD` 读取本地提交 SHA。
 2. 用 `git fetch` 更新 `origin/main`，Git 按需下载本地缺失的对象。
-3. 比对两个 SHA。确认可快进时切换到新提交，工作区中与更新兼容的本地改动会被保留。
+3. 比对两个 SHA。相同时可以直接调试 `libs/mui` 里的本地改动。有新版本时，子模块干净且可快进才会自动更新。
 
-脚本会输出实际使用的 SHA。远端暂时不可达时，会提示所用的本地版本。提交分叉或本地改动与更新冲突时会报错。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
+脚本会输出实际使用的 SHA。远端暂时不可达时，会提示所用的本地版本。发现新版本时，如果子模块有本地改动或提交分叉，脚本会提示并停止。接入项目自身的代码改动可以照常保留。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
 
 ### Android 接入
 
