@@ -1,0 +1,21 @@
+[data-slot="toggle-group-ink"] > [data-ink="active"] {
+  visibility: hidden;
+  color: var(--seg-active-color);
+}
+
+[data-glass-ink-outline] [data-slot="toggle-group-ink"] > [data-ink="base"] {
+  color: var(--muted-foreground);
+}
+
+[data-glass-ink-outline] [data-slot="toggle-group-item"]:hover [data-ink="base"] {
+  color: var(--foreground);
+}
+
+[data-glass-ink-outline] [data-ink-clipped] > [data-ink="active"] {
+  visibility: visible;
+  clip-path: var(--seg-ink-inside);
+}
+
+[data-glass-ink-outline] [data-ink-clipped] > [data-ink="base"] {
+  clip-path: var(--seg-ink-outside);
+}

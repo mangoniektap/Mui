@@ -477,6 +477,7 @@ const frameworks = [
       { name: "selected / onSelect", type: "Date | Date[] | DateRange", desc: "选中值 / 回调" },
       { name: "buttonVariant", type: '"default" | "outline" | "ghost" | …', default: '"ghost"', desc: "日期格子的按钮变体" },
       { name: "showOutsideDays", type: "boolean", default: "true", desc: "是否显示相邻月份的日期" },
+      { name: "wheelViews", type: "boolean", default: "false", desc: "单月日历的标题支持滚轮切换周、月、年视图" },
       { name: "className", type: "string", desc: "追加类名" },
     ],
     examples: [
@@ -489,6 +490,7 @@ const [date, setDate] = useState<Date>()
 
 <Calendar
   mode="single"
+  wheelViews
   selected={date}
   onSelect={setDate}
   className="rounded-lg border"

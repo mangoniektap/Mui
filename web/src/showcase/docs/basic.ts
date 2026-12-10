@@ -296,6 +296,8 @@ import { Toggle } from "@/components/ui/toggle"
       { name: "onValueChange", type: "(value: string | string[]) => void", desc: "选中变化回调" },
       { name: "items", type: "{ value: string; label: string; icon?: ReactNode }[]", desc: "仅单选组：栏目清单，给了就不写 ToggleGroupItem；各栏 label 请等长" },
       { name: "activeColor", type: "string", default: "var(--primary)", desc: "单选组中被玻璃覆盖的文字和图标颜色，支持传入其他 CSS 颜色" },
+      { name: "useBrowserBackdropOnly", type: "boolean", default: "false", desc: "单选组直接折射浏览器合成的画面，适合半透明或磨砂底座" },
+      { name: "stabilizeBackdrop", type: "boolean", default: "false", desc: "启用浏览器取样时使用固定轮廓。默认由折射和扩散一起跟随透镜轮廓" },
       { name: "variant / size", type: "toggleVariants", desc: "仅多选组生效，传给每个 ToggleGroupItem" },
       { name: "spacing", type: "number", default: "0", desc: "仅多选组：按钮之间的间距" },
     ],

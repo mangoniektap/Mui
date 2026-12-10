@@ -1,5 +1,5 @@
 #!/bin/sh
-# @file 按需检查 Mui 子模块更新，并安装所需的 Web 依赖。
+# @file 在应用构建前同步 Mui 子模块，并按需安装 Web 依赖。
 set -eu
 
 fail() {
@@ -37,21 +37,25 @@ if [ ! -e "$muiPath/.git" ]; then
   git submodule update --quiet --init --checkout -- "$muiPath" >&2
 fi
 
-localChanges=$(git -C "$muiPath" status --porcelain --untracked-files=normal)
-[ -z "$localChanges" ] || fail "$muiPath has local changes. Save them before syncing."
-currentBranch=$(git -C "$muiPath" branch --show-current)
-[ -z "$currentBranch" ] || fail "$muiPath is on branch $currentBranch. Detach HEAD before syncing."
-
-currentCommit=$(git -C "$muiPath" rev-parse HEAD)
-remoteRef=$(git -C "$muiPath" ls-remote --exit-code --refs origin refs/heads/main) ||
-  fail "Cannot query origin/main. The local Mui checkout is still available."
-remoteCommit=${remoteRef%%[[:space:]]*}
-if [ "$currentCommit" != "$remoteCommit" ]; then
-  git -C "$muiPath" fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main' >&2
+muiCommit=$(git -C "$muiPath" rev-parse HEAD)
+if GIT_TERMINAL_PROMPT=0 git -C "$muiPath" -c credential.interactive=never \
+    -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 fetch --quiet --no-tags origin \
+    '+refs/heads/main:refs/remotes/origin/main' >&2; then
   remoteCommit=$(git -C "$muiPath" rev-parse refs/remotes/origin/main)
-  git -C "$muiPath" merge-base --is-ancestor "$currentCommit" "$remoteCommit" ||
-    fail "$currentCommit cannot fast-forward to origin/main ($remoteCommit)."
-  git -C "$muiPath" checkout --quiet --detach "$remoteCommit" >&2
+  if [ "$muiCommit" != "$remoteCommit" ]; then
+    git -C "$muiPath" merge-base --is-ancestor "$muiCommit" "$remoteCommit" ||
+      fail "Cannot fast-forward $muiCommit to origin/main ($remoteCommit). Sync the local commits first."
+    git -C "$muiPath" checkout --quiet --detach "$remoteCommit" >&2 ||
+      fail "Cannot update $muiPath to $remoteCommit. Resolve the conflicts reported by Git before building."
+    printf '[Mui] Updated %s -> %s.\n' "$muiCommit" "$remoteCommit" >&2
+    muiCommit=$remoteCommit
+  fi
+else
+  printf '[Mui] Cannot check origin/main. Using local checkout %s.\n' "$muiCommit" >&2
+fi
+
+if [ -n "$(git -C "$muiPath" status --porcelain --untracked-files=normal)" ]; then
+  printf '[Mui] %s also contains local changes.\n' "$muiPath" >&2
 fi
 
 if [ "$platform" = web ]; then
@@ -70,5 +74,5 @@ if [ "$platform" = web ]; then
   fi
 fi
 
-printf '[Mui] %s\n' "$remoteCommit" >&2
-printf '%s\n' "$remoteCommit"
+printf '[Mui] %s\n' "$muiCommit" >&2
+printf '%s\n' "$muiCommit"

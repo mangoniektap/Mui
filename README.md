@@ -32,13 +32,13 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 
 #### 检查与更新 Mui
 
-需要检查更新时，从接入项目根目录运行 `sh ./scripts/sync-mui.sh android` 或 `sh ./scripts/sync-mui.sh web`。同步脚本按以下顺序处理：
+在开发启动和构建前，从接入项目根目录运行 `sh ./scripts/sync-mui.sh android` 或 `sh ./scripts/sync-mui.sh web`。同步脚本按以下顺序处理：
 
 1. 用 `git -C libs/mui rev-parse HEAD` 读取本地提交 SHA。
-2. 用 `git -C libs/mui ls-remote --exit-code --refs origin refs/heads/main` 查询远端提交 SHA。这一步需要联网，只查询引用。
-3. 两个 SHA 一致时直接使用本地版本。SHA 不同时才执行 `git fetch`，确认可以快进后切到新提交。
+2. 用 `git fetch` 更新 `origin/main`，Git 按需下载本地缺失的对象。
+3. 比对两个 SHA。确认可快进时切换到新提交，工作区中与更新兼容的本地改动会被保留。
 
-脚本会输出实际使用的 SHA。远端查询失败时，本地检出仍可供构建使用。子模块包含本地修改、检出了开发分支或无法快进时，同步脚本会提示并停止。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
+脚本会输出实际使用的 SHA。远端暂时不可达时，会提示所用的本地版本。提交分叉或本地改动与更新冲突时会报错。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
 
 ### Android 接入
 
@@ -69,19 +69,21 @@ dependencies {
 
 ### Web 接入
 
-在接入项目的 `package.json` 中添加独立的同步命令。
+在接入项目的 `package.json` 中添加同步命令和开发、构建钩子。
 
 ```json
 {
   "scripts": {
     "mui:sync": "git -c \"alias.mui-sync=!sh ./scripts/sync-mui.sh\" mui-sync web",
+    "predev": "npm run mui:sync",
     "dev": "vite",
+    "prebuild": "npm run mui:sync",
     "build": "tsc && vite build"
   }
 }
 ```
 
-首次检出后运行 `npm ci --prefix libs/mui/web` 安装 Mui Web 依赖。后续运行 `npm run mui:sync` 时，脚本会检查并按需重装依赖。Vite 从子模块读取组件，和应用共用 React 与 React DOM。精确别名需要放在应用的 `@` 别名前。
+通过 `npm run dev` 和 `npm run build` 启动前端，钩子会同步 Mui 并按需安装 Web 依赖。如果 IDE 直接启动 Vite，也可以在 Vite 配置的开发与构建入口调用同步脚本。Vite 从子模块读取组件，和应用共用 React 与 React DOM。精确别名需要放在应用的 `@` 别名前。
 
 ```ts
 import { fileURLToPath, URL } from "node:url"

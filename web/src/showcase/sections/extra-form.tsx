@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { Mail, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { Calendar, zhCN } from "@/components/ui/calendar";
 import {
   Combobox,
   ComboboxContent,
@@ -193,6 +193,8 @@ export function CalendarSection() {
     <Demo title="日历" hint="react-day-picker" layout="wrap">
       <Calendar
         mode="single"
+        wheelViews
+        locale={zhCN}
         selected={date}
         onSelect={setDate}
         className="rounded-md border"
@@ -203,7 +205,7 @@ export function CalendarSection() {
           {date ? date.toLocaleDateString("zh-CN") : "未选择日期"}
         </p>
         <p className="text-xs text-muted-foreground">
-          支持 range / multiple 模式，API 与 react-day-picker 一致。
+          在标题上滚动可切换周、月、年视图
         </p>
       </div>
     </Demo>

@@ -8,57 +8,114 @@ const matrices = [
   "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 1",
 ];
 
-type BackdropFrame = {
+type BackdropFrame<Geometry> = {
   key: string;
   width: number;
   height: number;
   scale: number;
+  geometry?: { viewport: string; shape: Geometry };
   draw: (canvas: HTMLCanvasElement, channel: number) => void;
+  onPresented?: () => void;
 };
 
+/** 同步前台或备用滤镜的位移幅度和斜面扩散。 */
+function setFilterOptics(filter: SVGFilterElement, scale: number, strength: number) {
+  const value = String(scale);
+  for (const map of filter.querySelectorAll("feDisplacementMap")) map.setAttribute("scale", value);
+  filter.querySelector("feFuncA")?.setAttribute("slope", String(strength));
+}
+
 /** 在浏览器内部组合三通道，Canvas 只传位移和轮廓，不传页面像素。 */
-export function useBackdropGlass(enabled: boolean) {
+export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boolean) {
   const filterId = "mui-segment-backdrop-" + useId();
-  const filterRef = useRef<SVGFilterElement>(null);
+  const filters = useRef<Array<SVGFilterElement | null>>([null, null]);
   const surfaceRef = useRef<HTMLSpanElement>(null);
   const state = useRef({
-    urls: [] as string[],
+    urls: new Set<string>(),
     canvas: null as HTMLCanvasElement | null,
     pending: false,
-    active: false,
+    strength: 0,
+    front: null as number | null,
+    frontGeometry: undefined as Geometry | undefined,
+    frontSize: "",
+    requestedSize: "",
+    frontScale: 0,
+    appliedScale: 0,
+    supported: undefined as boolean | undefined,
     key: "",
     generation: 0,
   });
 
   useEffect(() => {
+    const surface = surfaceRef.current;
     return () => {
       const current = state.current;
       current.generation++;
       current.pending = false;
-      current.active = false;
+      current.strength = 0;
+      current.front = null;
+      current.frontGeometry = undefined;
+      current.frontSize = "";
+      current.requestedSize = "";
       current.key = "";
+      surface?.style.removeProperty("backdrop-filter");
       current.urls.forEach((url) => URL.revokeObjectURL(url));
-      current.urls = [];
+      current.urls.clear();
     };
-  }, [enabled]);
+  }, [enabled, diffuseEdges]);
 
   function clear() {
-    state.current.active = false;
-    if (surfaceRef.current?.style.backdropFilter) {
-      surfaceRef.current.style.removeProperty("backdrop-filter");
+    if (state.current.strength === 0) return;
+    state.current.strength = 0;
+    syncFront();
+  }
+
+  function filterValue(buffer: number) {
+    return `url("#${filterId}-${buffer}")`;
+  }
+
+  /** 可见透镜使用滤镜已经呈现的轮廓，和三通道位移在同一帧生效。 */
+  function presentedGeometry() {
+    const current = state.current;
+    if (current.strength > 0 && current.frontSize === current.requestedSize) {
+      return current.frontGeometry;
     }
   }
 
-  /** 等同一帧的三张位移图齐备后，再更新滤镜输入。 */
-  function publish(frame: BackdropFrame) {
+  /** 灰档撤下滤镜，切档时在同一张位移图上推进折射强度。 */
+  function syncFront() {
     const current = state.current;
-    const filter = filterRef.current;
     const surface = surfaceRef.current;
+    if (!surface || current.front === null) return;
+    if (current.strength === 0 || current.frontSize !== current.requestedSize) {
+      surface.style.removeProperty("backdrop-filter");
+      return;
+    }
+    const filter = filters.current[current.front];
+    if (!filter) return;
+    const scale = current.frontScale * current.strength;
+    if (current.appliedScale !== scale) {
+      setFilterOptics(filter, scale, current.strength);
+      current.appliedScale = scale;
+    }
+    const value = filterValue(current.front);
+    if (surface.style.backdropFilter !== value) surface.style.backdropFilter = value;
+  }
+
+  /** 先准备备用滤镜的三通道，再一次切换，期间持续显示当前完整滤镜。 */
+  function publish(frame: BackdropFrame<Geometry>, strength = 1) {
+    const current = state.current;
+    const surface = surfaceRef.current;
+    const back = current.front === 0 ? 1 : 0;
+    const filter = filters.current[back];
     if (!filter || !surface) return;
-    const cssFilter = 'url("#' + filterId + '")';
-    if (!CSS.supports("backdrop-filter", cssFilter)) return;
-    current.active = true;
-    if (current.urls.length && !surface.style.backdropFilter) surface.style.backdropFilter = cssFilter;
+    if (!(current.supported ??= CSS.supports("backdrop-filter", filterValue(back)))) return;
+    const size = frame.geometry?.viewport ?? "";
+    if (current.strength !== strength || current.requestedSize !== size) {
+      current.strength = strength;
+      current.requestedSize = size;
+      syncFront();
+    }
     if (current.pending || frame.key === current.key) return;
 
     const canvas = (current.canvas ??= document.createElement("canvas"));
@@ -66,7 +123,6 @@ export function useBackdropGlass(enabled: boolean) {
     if (canvas.height !== frame.height) canvas.height = frame.height;
     const generation = current.generation;
     current.pending = true;
-    current.key = frame.key;
 
     const snapshots = channels.map((_, channel) => {
       frame.draw(canvas, channel);
@@ -75,37 +131,56 @@ export function useBackdropGlass(enabled: boolean) {
     void Promise.all(snapshots).then(async (blobs) => {
       if (generation !== current.generation) return;
       const maps = blobs.filter((blob): blob is Blob => blob !== null);
-      const nextUrls = maps.map((blob) => URL.createObjectURL(blob));
+      const nextUrls = maps.map((blob) => {
+        const url = URL.createObjectURL(blob);
+        current.urls.add(url);
+        return url;
+      });
       const ready = maps.length === channels.length && await Promise.all(nextUrls.map(async (url) => {
         const image = new Image();
         image.src = url;
         await image.decode();
       })).then(() => true, () => false);
 
-      if (generation !== current.generation || !ready) {
-        nextUrls.forEach((url) => URL.revokeObjectURL(url));
-        if (generation === current.generation) {
-          current.pending = false;
-          current.key = "";
+      if (generation !== current.generation) return;
+      if (!ready) {
+        for (const url of nextUrls) {
+          URL.revokeObjectURL(url);
+          current.urls.delete(url);
         }
+        current.pending = false;
         return;
       }
 
-      const previousUrls = current.urls;
-      current.urls = nextUrls;
-      current.pending = false;
+      const previousUrls: string[] = [];
       filter.setAttribute("width", String(frame.width));
       filter.setAttribute("height", String(frame.height));
       filter.querySelectorAll("feImage").forEach((image, index) => {
+        const previous = image.getAttribute("href");
+        if (previous) previousUrls.push(previous);
         image.setAttribute("width", String(frame.width));
         image.setAttribute("height", String(frame.height));
-        image.setAttribute("href", current.urls[index]);
+        image.setAttribute("href", nextUrls[index]);
       });
-      filter.querySelectorAll("feDisplacementMap").forEach((map) => {
-        map.setAttribute("scale", String(frame.scale));
-      });
-      if (current.active) surface.style.backdropFilter = cssFilter;
-      previousUrls.forEach((url) => URL.revokeObjectURL(url));
+      const preparedScale = frame.scale * current.strength;
+      setFilterOptics(filter, preparedScale, current.strength);
+      // 让 SVG 消费者有一次完整的渲染机会处理已经解码的图，再切换可见层。
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (generation !== current.generation) return;
+        current.front = back;
+        current.frontGeometry = frame.geometry?.shape;
+        current.frontSize = size;
+        current.frontScale = frame.scale;
+        current.appliedScale = preparedScale;
+        current.key = frame.key;
+        current.pending = false;
+        syncFront();
+        frame.onPresented?.();
+        for (const url of previousUrls) {
+          URL.revokeObjectURL(url);
+          current.urls.delete(url);
+        }
+      }));
     });
   }
 
@@ -113,24 +188,38 @@ export function useBackdropGlass(enabled: boolean) {
     <>
       <svg width={0} height={0} aria-hidden="true" className="absolute pointer-events-none">
         <defs>
-          <filter ref={filterRef} id={filterId} x={0} y={0} filterUnits="userSpaceOnUse"
-            primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-            {channels.map((channel, index) => (
-              <Fragment key={channel}>
-                <feImage x={0} y={0} preserveAspectRatio="none" result={"map-" + channel} />
-                <feDisplacementMap in="SourceGraphic" in2={"map-" + channel} result={"warp-" + channel}
-                  xChannelSelector="R" yChannelSelector="G" />
-                <feColorMatrix in={"warp-" + channel} values={matrices[index]} result={channel} />
-              </Fragment>
-            ))}
-            <feBlend in="r" in2="g" mode="screen" result="rg" />
-            <feBlend in="rg" in2="b" mode="screen" result="rgb" />
-            <feComposite in="rgb" in2="map-r" operator="in" />
-          </filter>
+          {[0, 1].map((buffer) => (
+            <filter key={buffer} ref={(element) => { filters.current[buffer] = element; }}
+              id={`${filterId}-${buffer}`} x={0} y={0} filterUnits="userSpaceOnUse"
+              primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+              {channels.map((channel, index) => (
+                <Fragment key={channel}>
+                  <feImage x={0} y={0} preserveAspectRatio="none" result={"map-" + channel} />
+                  <feDisplacementMap in="SourceGraphic" in2={"map-" + channel} result={"warp-" + channel}
+                    xChannelSelector="R" yChannelSelector="G" />
+                  <feColorMatrix in={"warp-" + channel} values={matrices[index]} result={channel} />
+                </Fragment>
+              ))}
+              <feBlend in="r" in2="g" mode="screen" result="rg" />
+              <feBlend in="rg" in2="b" mode="screen" result="rgb" />
+              {diffuseEdges && (
+                <>
+                  <feColorMatrix in="map-g" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0" result="edge-opacity" />
+                  <feComponentTransfer in="edge-opacity" result="edge-amount">
+                    <feFuncA type="linear" slope={0} />
+                  </feComponentTransfer>
+                  <feGaussianBlur in="rgb" stdDeviation={1} result="spread" />
+                  <feComposite in="spread" in2="edge-amount" operator="in" result="edge-spread" />
+                  <feComposite in="edge-spread" in2="rgb" operator="over" result="diffused" />
+                </>
+              )}
+              <feComposite in={diffuseEdges ? "diffused" : "rgb"} in2="map-r" operator="in" />
+            </filter>
+          ))}
         </defs>
       </svg>
       <span ref={surfaceRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
     </>
   );
-  return { layer, publish, clear };
+  return { layer, publish, clear, presentedGeometry };
 }

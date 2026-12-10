@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
 import { toggleVariants } from "@/components/ui/toggle"
-import { animateGlassPress, GlassLens } from "@/styles/surfaces/liquid-glass"
+import { animateGlassPress, GlassLens, type GlassOutline } from "@/styles/surfaces/liquid-glass"
+import "./toggle-group.css"
 
 /**
  * 单选组的一个栏目。
@@ -28,6 +29,7 @@ const SEG_BASE =
 
 /** 玻璃滑动的缓动（与开关 thumb 的吸附同一条手感） */
 const GLIDE = "translate 280ms cubic-bezier(0.32, 0.72, 0, 1)"
+const STABLE_BACKDROP_GLIDE = "translate 220ms cubic-bezier(0.22, 1, 0.36, 1)"
 
 /**
  * 画布外扩边距 = 段高 × 这个比例：单边要同时装下按压外鼓（0.3×短边 ≈ 0.15h）
@@ -44,6 +46,41 @@ function updateSegmentCoverage(item: HTMLElement, segment: DOMRect, glass?: DOMR
     Math.abs(segment.width - glass.width) < 1 &&
     Math.abs(segment.height - glass.height) < 1
   item.toggleAttribute("data-covered", aligned)
+}
+
+/** 浏览器折射已着色的 DOM 字形，两个网格层沿同一轮廓互补裁剪。 */
+function SegmentInk({ icon, label }: Pick<ToggleGroupSegmentedItem, "icon" | "label">) {
+  const className = cn("col-start-1 row-start-1 inline-flex items-center justify-center", icon && "flex-col gap-1")
+  const content = <>{icon}<span>{label}</span></>
+  return (
+    <span data-slot="toggle-group-ink" className="pointer-events-none inline-grid">
+      <span data-ink="base" className={className}>{content}</span>
+      <span data-ink="active" className={className} aria-hidden="true">{content}</span>
+    </span>
+  )
+}
+
+/** 用同一条圆角路径裁出主题色和普通色，坐标相对于字形网格。 */
+function getInkClipPaths(outline: GlassOutline, rect: DOMRectReadOnly) {
+  const px = (value: number) => Math.round(value * 100) / 100
+  const left = outline.left - rect.left
+  const top = outline.top - rect.top
+  const right = outline.right - rect.left
+  const bottom = outline.bottom - rect.top
+  const radiusX = outline.radiusX
+  const radiusY = outline.radiusY
+  const corner = `A${px(radiusX)} ${px(radiusY)} 0 0 1`
+  const shape = [
+    `M${px(left + radiusX)} ${px(top)} H${px(right - radiusX)}`,
+    `${corner} ${px(right)} ${px(top + radiusY)} V${px(bottom - radiusY)}`,
+    `${corner} ${px(right - radiusX)} ${px(bottom)} H${px(left + radiusX)}`,
+    `${corner} ${px(left)} ${px(bottom - radiusY)} V${px(top + radiusY)}`,
+    `${corner} ${px(left + radiusX)} ${px(top)} Z`,
+  ].join(" ")
+  return {
+    inside: `path("${shape}")`,
+    outside: `path(evenodd, "M0 0 H${px(rect.width)} V${px(rect.height)} H0 Z ${shape}")`,
+  }
 }
 
 /** 一个段的盒子（相对 Root 的 padding box） */
@@ -116,6 +153,8 @@ function ToggleGroup({
   spacing = 0,
   items,
   activeColor,
+  useBrowserBackdropOnly = false,
+  stabilizeBackdrop = false,
   style,
   children,
   ...props
@@ -126,9 +165,14 @@ function ToggleGroup({
     items?: ToggleGroupSegmentedItem[]
     /** 玻璃覆盖处的文字和图标颜色，默认使用主题主色。 */
     activeColor?: string
+    /** 半透明底座使用浏览器合成画面取样，避免重复绘制底座和文字。 */
+    useBrowserBackdropOnly?: boolean
+    /** 浏览器取样模式下，惯性只改变玻璃外形，折射沿基准轮廓平移。 */
+    stabilizeBackdrop?: boolean
   }) {
   /** 只有 type="single" 换成胶囊底座：底座白色 classical，选中区域是玻璃 */
   const segmented = props.type === "single"
+  const stableGlass = useBrowserBackdropOnly && stabilizeBackdrop
   const rootRef = React.useRef<HTMLDivElement>(null)
   /** 玻璃块（= 段盒子）本身，画布比它四周各外扩 lensMargin */
   const glassRef = React.useRef<HTMLSpanElement>(null)
@@ -211,6 +255,30 @@ function ToggleGroup({
     }
   }, [])
   React.useLayoutEffect(refreshCoverage, [refreshCoverage, segmented, box, glassLeft])
+
+  const setInkOutline = React.useCallback((outline: GlassOutline | null) => {
+    const root = rootRef.current
+    if (!root) return
+    if (!outline) {
+      root.removeAttribute("data-glass-ink-outline")
+      return
+    }
+    const items = Array.from(root.querySelectorAll<HTMLElement>('[data-slot="toggle-group-ink"]'), (element) => ({
+      element,
+      rect: element.getBoundingClientRect(),
+    }))
+    for (const { element, rect } of items) {
+      const intersects = outline.left < rect.right && outline.right > rect.left &&
+        outline.top < rect.bottom && outline.bottom > rect.top
+      if (intersects) {
+        const { inside, outside } = getInkClipPaths(outline, rect)
+        element.style.setProperty("--seg-ink-inside", inside)
+        element.style.setProperty("--seg-ink-outside", outside)
+      }
+      element.toggleAttribute("data-ink-clipped", intersects)
+    }
+    root.toggleAttribute("data-glass-ink-outline", true)
+  }, [])
   /** 画布外扩量：玻璃中心与 inset 都读它，两处必须同源 */
   const lensMargin = box ? Math.ceil(box.h * LENS_MARGIN_RATIO) : 0
   marginRef.current = lensMargin
@@ -336,7 +404,7 @@ function ToggleGroup({
 
     cancelPressAnimation.current = animateGlassPress(pressProgressRef.current, to, (progress) => {
       pressProgressRef.current = progress
-      glassRef.current?.style.setProperty("--glass-segment-press", String(progress))
+      rootRef.current?.style.setProperty("--glass-segment-press", String(progress))
       // 回缩的第一帧也等于 1，只有放大结束才可以切入回缩。
       if (to === 1 && progress === 1 && !pointerHeld.current) animatePress(0)
     })
@@ -480,13 +548,17 @@ function ToggleGroup({
                 value={item.value}
                 className={cn(SEG_BASE, item.icon ? SEG_STACK : SEG_TEXT)}
               >
-                {item.icon}
-                <span>{item.label}</span>
+                {useBrowserBackdropOnly ? <SegmentInk icon={item.icon} label={item.label} /> : (
+                  <>
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </>
+                )}
               </ToggleGroupPrimitive.Item>
             ))
           : children}
       </ToggleGroupContext.Provider>
-      {/* 玻璃是最顶层（z-20）：段在它下面，内容由背纹理重绘后透过玻璃看。
+      {/* 玻璃是最顶层（z-20）：段在它下面，以便取样底座和导航内容。
           组件负责按压阶段，引擎按进度计算外鼓，并处理折射和运动惯性。 */}
       {segmented && box && (
         <span
@@ -502,7 +574,7 @@ function ToggleGroup({
               // 只有真拖起来才关过渡：按下那一下要"滑"过去，不能瞬移；
               // 拖动中必须有过渡就得跟手失效，会拖影。宽高不加：栏等宽不需要，
               // 且宽高过渡会每帧触发 ResizeObserver 重建纹理。
-              transition: drag?.moved ? "none" : GLIDE,
+              transition: drag?.moved ? "none" : stableGlass ? STABLE_BACKDROP_GLIDE : GLIDE,
               // 画布外扩量：GlassLens 的 inset 类读它，与 shapes 的中心同源
               "--lens-margin": `${lensMargin}px`,
               "--glass-gray": "calc(1 - var(--glass-segment-press, 0))",
@@ -525,22 +597,26 @@ function ToggleGroup({
                 swell: 1,
               },
             ]}
-            browserBackdrop
-            backdrop={paintTrack}
-            ink={paintInk}
+            {...(useBrowserBackdropOnly
+              ? { browserBackdrop: true as const, stabilizeBackdrop: stableGlass, onOutlineChange: items ? setInkOutline : undefined }
+              : { browserBackdrop: true, backdrop: paintTrack, ink: paintInk })}
             fallback={
               <span
                 className="absolute rounded-full"
                 style={{
                   inset: lensMargin,
-                  backgroundColor: "color-mix(in oklab, var(--muted) calc(100% - 35% * var(--glass-segment-press, 0)), transparent)",
+                  backgroundColor: "var(--glass-segment-fallback-color, color-mix(in oklab, var(--muted) calc(100% - 35% * var(--glass-segment-press, 0)), transparent))",
+                  boxShadow: "var(--glass-segment-fallback-shadow, none)",
                   filter: "drop-shadow(var(--shadow-glass-sm))",
                   scale: "calc(1 + 0.2 * var(--glass-segment-press, 0))",
                 }}
               />
             }
             // 单选组单独给 0.10：滑块只轻压背景轨道，不把段里的字明显缩小
-            className="absolute inset-[calc(var(--lens-margin)*-1)] [--glass-lens-compress:0.10] [--glass-lens-decay:0.7]"
+            className={cn(
+              "absolute inset-[calc(var(--lens-margin)*-1)] [--glass-lens-decay:0.7]",
+              !stableGlass && "[--glass-lens-compress:0.10]"
+            )}
           />
         </span>
       )}
