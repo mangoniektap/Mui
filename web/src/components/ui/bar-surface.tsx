@@ -14,7 +14,6 @@ const DECAY = 3;
 const MIN_CLARITY = 0;
 const STOPS = 24;
 const BLUR_RADIUS = "var(--bar-frost-blur, 12px)";
-const BLUR = `blur(${BLUR_RADIUS})`;
 const FROST_TINT = "var(--bar-frost-tint, color-mix(in oklab, var(--muted) 80%, transparent))";
 const SAMPLE_MARGIN = `calc(3 * ${BLUR_RADIUS})`;
 const SAMPLE_INSET = `calc(-1 * ${SAMPLE_MARGIN})`;
@@ -68,16 +67,15 @@ export function BarSurface({
       <div
         aria-hidden
         data-slot="bar-frost"
-        className="pointer-events-none absolute inset-x-0 -z-10"
+        className="frosted-surface pointer-events-none absolute inset-x-0 -z-10"
         style={{
           top: bottom ? SAMPLE_INSET : 0,
           bottom: bottom ? 0 : SAMPLE_INSET,
-          backgroundColor: FROST_TINT,
-          backdropFilter: BLUR,
-          WebkitBackdropFilter: BLUR,
+          "--frosted-surface-tint": FROST_TINT,
+          "--frosted-surface-blur": BLUR_RADIUS,
           mask,
           WebkitMask: mask,
-        }}
+        } as React.CSSProperties}
       />
       {children}
     </div>

@@ -1,3 +1,7 @@
+[data-slot="toggle-group-ink"] {
+  transform: translateZ(0);
+}
+
 [data-slot="toggle-group-ink"] > [data-ink="active"] {
   visibility: hidden;
   color: var(--seg-active-color);

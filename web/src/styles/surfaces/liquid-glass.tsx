@@ -75,6 +75,7 @@ uniform vec2 uInverseStretch[N]; // 从屏幕几何换算到未拉伸的轮廓
 
 // ── 光学 + 外观（令牌 → uniform）──
 uniform float uBendBand; // --glass-lens-band    斜面宽度系数
+uniform float uArcSpread; // 沿胶囊圆弧展开的切向折射，默认关闭
 uniform float uBend; // --glass-lens-bend      静止态放大率 - 1
 uniform float uCompress; // --glass-lens-compress 中心凹透镜压缩率（常驻）：m = 1 - 本值
 // 凹透镜常驻：强度只有 uCompress 一个来源，按压进度不参与光学（只管外鼓 / 换档）
@@ -179,9 +180,21 @@ void main() {
       float railCompression = uCompress * smoothstep(0.6, 0.9, abs(vv.y) / max(bh, 0.001));
       vec2 railOffset = vec2(0.0, v.y * (1.0 / max(1.0 - railCompression, 0.25) - 1.0));
       vec2 rayOffset = railOffset - screenNormal * (bendDistance + wavelength * spread);
+      float diffusion = 0.55 * pow(profile, 0.75) * mix(0.30, 1.0, side);
+      if (uArcSpread > 0.0) {
+        // 对圆弧斜率做积分，采样半径从内到外单调递增，避免笔画折返重叠。
+        float band = mn * uArcSpread;
+        float t = clamp(1.0 - depth / band, 0.0, 1.0);
+        float arc = t * t * t * (1.0 - 0.5 * t);
+        float fan = smoothstep(0.08, 0.74, abs(screenNormal.x));
+        float dispersion = wavelength * uChroma * 0.28 * smoothstep(0.0, 1.0, t);
+        float shift = band * arc * min(0.99, 0.6 + uBend) + dispersion;
+        rayOffset = railOffset * (1.0 - fan * smoothstep(0.0, 1.0, t))
+          - screenNormal * mix(bendDistance + wavelength * spread, shift, fan);
+        diffusion = max(diffusion, 0.85 * fan * smoothstep(0.05, 0.95, t));
+      }
       vec2 encoded = clamp(vec2(0.5) + rayOffset / uDisplacementScale, 0.0, 1.0);
       // R/G 是位移向量，B 记录贴着同一轮廓的扩散蒙版。
-      float diffusion = 0.55 * pow(profile, 0.75) * mix(0.30, 1.0, side);
       gl_FragColor = vec4(encoded, diffusion, 1.0) * cov;
       return;
     }
@@ -734,7 +747,7 @@ export function GlassLens({
     const u: Record<string, WebGLUniformLocation | null> = {};
     for (const n of [
       "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
-      "uBendBand", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
+      "uBendBand", "uArcSpread", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
       "uBody", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
       "uGray", "uGrayColor", "uGrayEdgeFade",
       "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
@@ -981,6 +994,8 @@ export function GlassLens({
     gl.uniform2f(u.uRes, w, h);
     uploadGeometry(geometry);
     const bendBand = num("--glass-lens-band", 0.35);
+    const arcSpread = num("--glass-lens-arc-spread", 0);
+    gl.uniform1f(u.uArcSpread, arcSpread);
     const bend = num("--glass-lens-bend", 0.35);
     const compress = num("--glass-lens-compress", 0.35);
     const chroma = num("--glass-lens-chroma");
@@ -1027,29 +1042,37 @@ export function GlassLens({
       } else {
         const width = Math.round(w / dpr);
         const height = Math.round(h / dpr);
-        const scale = Math.max(width, height) * (
-          Math.abs(1 / Math.max(1 - compress, 0.25) - 1) + Math.abs(bend) + (stableBackdrop ? 0 : strain)
-        ) + Math.abs(chroma) + 2;
+        const scale = liveBackdrop && arcSpread > 0
+          ? Math.min(width, height) * Math.max(arcSpread, 0.5) + Math.abs(chroma) + 2
+          : Math.max(width, height) * (
+              Math.abs(1 / Math.max(1 - compress, 0.25) - 1) + Math.abs(bend) + (stableBackdrop ? 0 : strain)
+            ) + Math.abs(chroma) + 2;
         // 离屏绘制的轨道边界依赖平移，浏览器取样的位移只依赖局部几何。
         const paintedPosition = backdrop && bounds ? [bounds.x, bounds.y] : [];
         const animatedGeometry = stableBackdrop ? [] : [...bul, ...inverseStretch];
         const bakedStrength = backdrop ? [jade, gray] : [];
         const key = [width, height, dpr, Number(backdrop !== undefined), Number(stableBackdrop),
-          bendBand, bend, compress, chroma, span, decay, ...paintedPosition, ...cen, ...hal, ...rad, ...animatedGeometry, ...bakedStrength]
+          bendBand, arcSpread, bend, compress, chroma, span, decay, ...paintedPosition, ...cen, ...hal, ...rad, ...animatedGeometry, ...bakedStrength]
           .map((value) => Math.round(value * 100)).join(",");
         page.publish({
           key, width, height, scale,
           geometry: liveBackdrop ? { viewport: `${w}x${h}@${dpr}`, shape: geometry } : undefined,
           onPresented: liveBackdrop ? draw : undefined,
           draw(target, channel) {
-            gl.viewport(0, 0, width, height);
+            // 弧面上的细笔画按设备像素采样，避免高分屏把色散拉成锯齿。
+            const fullResolution = liveBackdrop && arcSpread > 0 && dpr > 1;
+            const mapWidth = fullResolution ? w : width;
+            const mapHeight = fullResolution ? h : height;
+            if (target.width !== mapWidth) target.width = mapWidth;
+            if (target.height !== mapHeight) target.height = mapHeight;
+            gl.viewport(0, 0, mapWidth, mapHeight);
             gl.uniform1f(u.uDisplacementScale, scale * dpr);
             gl.uniform1f(u.uDisplacementEdgeJoin, stableBackdrop ? 6 * dpr : 0);
             gl.uniform1i(u.uDisplacementChannel, channel + 1);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             const ctx = target.getContext("2d");
-            ctx?.clearRect(0, 0, width, height);
-            ctx?.drawImage(canvas, 0, h - height, width, height, 0, 0, width, height);
+            ctx?.clearRect(0, 0, mapWidth, mapHeight);
+            ctx?.drawImage(canvas, 0, h - mapHeight, mapWidth, mapHeight, 0, 0, mapWidth, mapHeight);
           },
         }, backdrop ? 1 : 1 - Math.max(jade, gray));
       }

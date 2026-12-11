@@ -191,6 +191,20 @@ fun GlassLens(
     backdrop = backdrop,
 )
 
+/** 预设传入的光学覆盖值。缺省时保留全局令牌和主题配色。 */
+internal data class GlassOptics(
+    val arcSpread: Float,
+    val band: Float,
+    val bend: Float,
+    val chromaDp: Float,
+    val bodyShade: Float,
+    val bodyPeak: Float,
+    val rimLight: Color,
+    val rimTop: Float,
+    val rimBottom: Float,
+    val stretch: Float,
+)
+
 /** 控件专用入口。页面图层先录入背面，再叠上随控件移动的轨道。 */
 @Composable
 internal fun GlassLens(
@@ -208,6 +222,7 @@ internal fun GlassLens(
     lensDecay: Float? = null,
     shadow: GlassShadowLevel = GlassShadowLevel.SM,
     pressChangesSurface: Boolean = false,
+    optics: GlassOptics? = null,
     motionPosition: Offset? = null,
     ink: (DrawScope.() -> Unit)? = null,
     backdrop: DrawScope.() -> Unit,
@@ -292,10 +307,11 @@ internal fun GlassLens(
                 shader.setFloatUniform("uHalf", halves)
                 shader.setFloatUniform("uRadius", radii)
                 shader.setFloatUniform("uBulge", bulges)
-                shader.setFloatUniform("uBendBand", lensBand ?: GlassTokens.lensBand)
-                shader.setFloatUniform("uBend", GlassTokens.lensBend)
+                shader.setFloatUniform("uArcSpread", optics?.arcSpread ?: 0f)
+                shader.setFloatUniform("uBendBand", optics?.band ?: lensBand ?: GlassTokens.lensBand)
+                shader.setFloatUniform("uBend", optics?.bend ?: GlassTokens.lensBend)
                 shader.setFloatUniform("uCompress", lensCompress ?: GlassTokens.lensCompress)
-                shader.setFloatUniform("uChroma", GlassTokens.lensChromaDp * dpr)
+                shader.setFloatUniform("uChroma", (optics?.chromaDp ?: GlassTokens.lensChromaDp) * dpr)
                 shader.setFloatUniform("uSpan", GlassTokens.lensSpan)
                 shader.setFloatUniform("uDecay", lensDecay ?: GlassTokens.lensDecay)
                 shader.setFloatUniform("uBody", jade)
@@ -303,18 +319,18 @@ internal fun GlassLens(
                 shader.setColorUniform("uGrayColor", glassPalette.grayColor.toArgb())
                 shader.setFloatUniform("uAlpha", 1f - (1f - GlassTokens.grayAlpha) * grayOpacity)
                 shader.setColorUniform("uBodyColor", glassPalette.bodyColor.toArgb())
-                shader.setFloatUniform("uBodyShade", GlassTokens.bodyShade)
-                shader.setFloatUniform("uBodyPeak", GlassTokens.bodyPeak)
+                shader.setFloatUniform("uBodyShade", optics?.bodyShade ?: GlassTokens.bodyShade)
+                shader.setFloatUniform("uBodyPeak", optics?.bodyPeak ?: GlassTokens.bodyPeak)
                 shader.setFloatUniform("uBodyFadeX", GlassTokens.bodyFadeX)
-                shader.setColorUniform("uRimLight", glassPalette.rimLight.toArgb())
+                shader.setColorUniform("uRimLight", (optics?.rimLight ?: glassPalette.rimLight).toArgb())
                 shader.setColorUniform("uRimDark", glassPalette.rimDark.toArgb())
-                shader.setFloatUniform("uRimTop", glassPalette.rimTop)
-                shader.setFloatUniform("uRimBottom", glassPalette.rimBottom)
+                shader.setFloatUniform("uRimTop", optics?.rimTop ?: glassPalette.rimTop)
+                shader.setFloatUniform("uRimBottom", optics?.rimBottom ?: glassPalette.rimBottom)
                 shader.setFloatUniform("uRimSide", glassPalette.rimSide)
                 shader.setFloatUniform("uRimWidth", GlassTokens.rimWidthDp)
                 val horizontal = inertia.axis == 0
                 shader.setFloatUniform("uMotionAxis", if (horizontal) 1f else 0f, if (horizontal) 0f else 1f)
-                shader.setFloatUniform("uMotionAmp", if (motion > 0) inertia.strain else 0f)
+                shader.setFloatUniform("uMotionAmp", optics?.stretch ?: if (motion > 0) inertia.strain else 0f)
                 shader.setFloatUniform("uDpr", dpr)
                 shader.setFloatUniform("uFill", if (fillOutside) 1f else 0f)
                 shader.setFloatUniform("uHasInk", if (ink == null) 0f else 1f)

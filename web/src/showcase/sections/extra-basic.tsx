@@ -114,6 +114,7 @@ export function ToggleGroupSection() {
           value={align}
           onValueChange={(value) => value && setAlign(value)}
           activeColor="var(--primary)"
+          useBrowserBackdropOnly
           items={[
             { value: "left", label: "靠左" },
             { value: "center", label: "居中" },
@@ -130,6 +131,7 @@ export function ToggleGroupSection() {
           value={view}
           onValueChange={(value) => value && setView(value)}
           activeColor="var(--primary)"
+          useBrowserBackdropOnly
           items={[
             { value: "home", label: "首页", icon: <House /> },
             { value: "saved", label: "收藏", icon: <Bookmark /> },

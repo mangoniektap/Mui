@@ -1,0 +1,10 @@
+/* 磨砂表面共用背景着色和模糊，形状与采样范围由使用方决定。 */
+@utility frosted-surface {
+  background-color: color-mix(
+    in oklab,
+    var(--glass-rim-light) var(--frosted-surface-highlight, 0%),
+    var(--frosted-surface-tint, color-mix(in oklab, var(--popover) 50%, transparent))
+  );
+  -webkit-backdrop-filter: blur(var(--frosted-surface-blur, 8px));
+  backdrop-filter: blur(var(--frosted-surface-blur, 8px));
+}

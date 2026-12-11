@@ -4,7 +4,9 @@ import { cn } from "@/lib/utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
 import { toggleVariants } from "@/components/ui/toggle"
-import { animateGlassPress, GlassLens, type GlassOutline } from "@/styles/surfaces/liquid-glass"
+import { SegmentGlass, segmentGlassMargin } from "@/styles/surfaces/segment-glass"
+import { useSegmentGlassMotion } from "@/styles/surfaces/segment-glass-motion"
+import type { GlassOutline } from "@/styles/surfaces/liquid-glass"
 import "./toggle-group.css"
 
 /**
@@ -26,17 +28,6 @@ const SEG_STACK = "flex-col gap-1 px-4 py-2 text-[11px] leading-none"
 /** 完整对齐时底层文字和图标继承激活色，局部覆盖时由透镜绘制颜色。 */
 const SEG_BASE =
   "relative z-10 inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap outline-none text-muted-foreground hover:text-foreground data-[covered]:text-inherit data-[covered]:hover:text-inherit focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-
-/** 玻璃滑动的缓动（与开关 thumb 的吸附同一条手感） */
-const GLIDE = "translate 280ms cubic-bezier(0.32, 0.72, 0, 1)"
-const STABLE_BACKDROP_GLIDE = "translate 220ms cubic-bezier(0.22, 1, 0.36, 1)"
-
-/**
- * 画布外扩边距 = 段高 × 这个比例：单边要同时装下按压外鼓（0.3×短边 ≈ 0.15h）
- * 与惯性挤扁时的纵向膨胀（约 0.17h），给小了那一下会被画布切掉。
- */
-/** 画布外扩要同时装下按压外鼓（0.3×短边）与惯性应变放大；只按外鼓给会把玻璃切平 */
-const LENS_MARGIN_RATIO = 0.6
 
 /** 只有透镜与段实际对齐时，才给底层的整个段着色。 */
 function updateSegmentCoverage(item: HTMLElement, segment: DOMRect, glass?: DOMRect) {
@@ -176,23 +167,11 @@ function ToggleGroup({
   const rootRef = React.useRef<HTMLDivElement>(null)
   /** 玻璃块（= 段盒子）本身，画布比它四周各外扩 lensMargin */
   const glassRef = React.useRef<HTMLSpanElement>(null)
-  /** 外扩量：paintTrack 里要用，但它随段高变，用 ref 传进去 */
+  /** 外扩量：paintInk 里要用，但它随段高变，用 ref 传进去 */
   const marginRef = React.useRef(0)
   /** 每个段的盒子（相对 Root 的 padding box）：玻璃按它摆位、也按它吸附 */
   const [segs, setSegs] = React.useState<SegBox[]>([])
-  /** 轮廓、颜色和阴影共用同一进度，不随 React 的渲染时机切换。 */
-  const pressProgressRef = React.useRef(0)
-  const pointerHeld = React.useRef(false)
-  const cancelPressAnimation = React.useRef<(() => void) | null>(null)
-  React.useEffect(() => () => cancelPressAnimation.current?.(), [])
-  /** 拖动中：起点、起始段左边缘与宽、累计位移、是否真的拖起来了 */
-  const [drag, setDrag] = React.useState<{
-    x0: number
-    baseX: number
-    w: number
-    dx: number
-    moved: boolean
-  } | null>(null)
+  const drag = React.useRef<{ x0: number; baseX: number; w: number; moved: boolean } | null>(null)
   /** 松手后吸附到的段号：压在 data-state 更新之前，避免玻璃先弹回旧段 */
   const [pending, setPending] = React.useState<number | null>(null)
   /** 拖动结束浏览器会补发一次 click，先拦下来（提交那一发自己放行） */
@@ -247,7 +226,7 @@ function ToggleGroup({
   const trackMax = segs[segs.length - 1]?.x ?? trackMin
   const clampX = (x: number) => Math.min(Math.max(x, trackMin), trackMax)
   const box = segs[pending ?? active]
-  const glassLeft = drag ? clampX(drag.baseX + drag.dx) : box?.x ?? 0
+  const glassLeft = box?.x ?? 0
   const refreshCoverage = React.useCallback(() => {
     const glass = glassRef.current?.getBoundingClientRect()
     for (const item of rootRef.current?.querySelectorAll<HTMLElement>('[data-slot="toggle-group-item"]') ?? []) {
@@ -279,63 +258,9 @@ function ToggleGroup({
     }
     root.toggleAttribute("data-glass-ink-outline", true)
   }, [])
-  /** 画布外扩量：玻璃中心与 inset 都读它，两处必须同源 */
-  const lensMargin = box ? Math.ceil(box.h * LENS_MARGIN_RATIO) : 0
+  const liveLens = useBrowserBackdropOnly && !stableGlass && !!items
+  const lensMargin = segmentGlassMargin(box?.h ?? 0)
   marginRef.current = lensMargin
-
-  /**
-   * 由浏览器提供页面背景，轨道和导航文字独立绘制以保留原来的着色和折射。
-   * 玻璃是最顶层，段本身被它盖住，所以内容必须在这里重绘一遍再折射，
-   * 否则玻璃滑过时字会整块消失。滑动时底座相对画布在动，所以用 live 每帧重画。
-   */
-  const paintTrack = React.useCallback(
-    (ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number) => {
-      const root = rootRef.current
-      const glass = glassRef.current
-      if (!root || !glass) return
-      const cs = getComputedStyle(root)
-      const r = root.getBoundingClientRect()
-      const g = glass.getBoundingClientRect()
-      const m = marginRef.current
-      // 画布左上（CSS 坐标）= 玻璃块左上 − 外扩量；以下全部换算成画布坐标
-      const dx = r.left - g.left + m
-      const dy = r.top - g.top + m
-
-      ctx.save()
-      ctx.scale(dpr, dpr)
-      ctx.clearRect(0, 0, w / dpr, h / dpr)
-
-      // 底座：实色胶囊 + 一圈投影（白底座压在白页面上，全靠这圈影子给出边界）
-      const radius = r.height / 2
-      ctx.save()
-      ctx.shadowColor = "rgba(0, 0, 0, 0.12)"
-      ctx.shadowBlur = 4
-      ctx.shadowOffsetY = 1
-      ctx.fillStyle = cs.backgroundColor
-      ctx.beginPath()
-      ctx.roundRect(dx, dy, r.width, r.height, radius)
-      ctx.fill()
-      ctx.restore()
-
-      // 底座的 1px 描边也要画进纹理：玻璃块压在底座上、斜面会把框线折出来，
-      // 不画的话玻璃盖住的那一段边框就断了（canvas 范围外由 DOM 补，颜色同源所以接得上）。
-      const bw = root.clientLeft || 1
-      ctx.strokeStyle = cs.borderTopColor
-      ctx.lineWidth = bw
-      ctx.beginPath()
-      ctx.roundRect(
-        dx + bw / 2,
-        dy + bw / 2,
-        r.width - bw,
-        r.height - bw,
-        radius - bw / 2
-      )
-      ctx.stroke()
-
-      ctx.restore()
-    },
-    []
-  )
 
   /**
    * 内容层：字 / 图标单独画进 uInk，走 q = vv - n*shift ——
@@ -397,21 +322,12 @@ function ToggleGroup({
     []
   )
 
-  /** 用共用的按压曲线从当前进度推进，连点时沿当前轮廓继续。 */
-  function animatePress(to: 0 | 1) {
-    cancelPressAnimation.current?.()
-    if (pressProgressRef.current === to) return
-
-    cancelPressAnimation.current = animateGlassPress(pressProgressRef.current, to, (progress) => {
-      pressProgressRef.current = progress
-      rootRef.current?.style.setProperty("--glass-segment-press", String(progress))
-      // 回缩的第一帧也等于 1，只有放大结束才可以切入回缩。
-      if (to === 1 && progress === 1 && !pointerHeld.current) animatePress(0)
-    })
-  }
+  const glassMotion = useSegmentGlassMotion({
+    rootRef, glassRef, trackMin, trackMax, liveLens, refreshCoverage,
+  })
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!segmented || drag || !segs.length || e.button !== 0 || !e.isPrimary) return
+    if (!segmented || drag.current || !segs.length || e.button !== 0 || !e.isPrimary) return
     const el =
       e.target instanceof Element
         ? e.target.closest<HTMLButtonElement>('[data-slot="toggle-group-item"]')
@@ -420,8 +336,7 @@ function ToggleGroup({
     // 捕获在原按钮上，导航栏随页面换位置时也能收到松手事件和正确的 click。
     el.setPointerCapture(e.pointerId)
     swallow.current = false
-    pointerHeld.current = true
-    animatePress(1)
+    glassMotion.press()
     // 按下即锚定：按到的那一段不是当前选中段就立刻切过去，玻璃当场滑到指针下，不等松手。
     // 程序化 click 要临时放行（否则被下面的 capture 逻辑当成拖动补发吞掉），
     // 松手后浏览器派发的那次真 click 再拦。
@@ -430,35 +345,29 @@ function ToggleGroup({
       el.click()
       swallow.current = true
     }
-    // 拖动基准就用"按下的那一段"，与刚提交的选中段同源，拖起来不会从旧位置跳一下
-    setDrag({
-      x0: e.clientX,
-      baseX: el.offsetLeft,
-      w: el.offsetWidth,
-      dx: 0,
-      moved: false,
-    })
+    // 以按下的段为基准计算目标位置。
+    drag.current = { x0: e.clientX, baseX: el.offsetLeft, w: el.offsetWidth, moved: false }
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (!drag) return
-    const dx = e.clientX - drag.x0
-    const moved = drag.moved || Math.abs(dx) > 3
-    if (dx === drag.dx && moved === drag.moved) return
-    setDrag({ ...drag, dx, moved })
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x0
+    if (!d.moved && Math.abs(dx) <= 3) return
+    d.moved = true
+    glassMotion.follow(clampX(d.baseX + dx), d.baseX)
   }
 
-  function handlePointerUp() {
-    pointerHeld.current = false
-    if (pressProgressRef.current === 1) animatePress(0)
-    if (!drag) return
-    const d = drag
-    setDrag(null)
-    // 没真的拖起来：当普通点击，Radix 自己切
-    if (!d.moved) return
+  function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    drag.current = null
+    if (!d?.moved) {
+      glassMotion.release()
+      return
+    }
     swallow.current = true
-    // 玻璃中心落在哪一段就吸到哪一段
-    const center = clampX(d.baseX + d.dx) + d.w / 2
+    // 用指针落点决定选中项，玻璃的视觉滞后不改变选择。
+    const center = clampX(d.baseX + e.clientX - d.x0) + d.w / 2
     let to = 0
     let best = Infinity
     segs.forEach((s, i) => {
@@ -468,6 +377,7 @@ function ToggleGroup({
         to = i
       }
     })
+    glassMotion.release(segs[to]?.x ?? d.baseX)
     if (segs[to]?.on) return
     const el = rootRef.current?.querySelectorAll<HTMLElement>(
       '[data-slot="toggle-group-item"]'
@@ -480,11 +390,10 @@ function ToggleGroup({
   }
 
   function cancelPointer() {
-    if (!pointerHeld.current) return
-    pointerHeld.current = false
+    if (!drag.current) return
     swallow.current = false
-    animatePress(0)
-    setDrag(null)
+    drag.current = null
+    glassMotion.cancel()
   }
 
   function handleClickCapture(e: React.MouseEvent<HTMLDivElement>) {
@@ -511,6 +420,7 @@ function ToggleGroup({
     <ToggleGroupPrimitive.Root
       ref={rootRef}
       data-slot="toggle-group"
+      data-glass-content={segmented && liveLens ? (items?.some(item => item.icon) ? "icon" : "text") : undefined}
       data-variant={variant}
       data-size={size}
       data-spacing={spacing}
@@ -528,6 +438,7 @@ function ToggleGroup({
         segmented
           ? "relative inline-flex w-fit touch-none items-center rounded-full border border-input bg-card p-0.5 shadow-sm select-none"
           : "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
+        segmented && liveLens && "segment-glass-track",
         className
       )}
       {...props}
@@ -558,67 +469,20 @@ function ToggleGroup({
             ))
           : children}
       </ToggleGroupContext.Provider>
-      {/* 玻璃是最顶层（z-20）：段在它下面，以便取样底座和导航内容。
-          组件负责按压阶段，引擎按进度计算外鼓，并处理折射和运动惯性。 */}
       {segmented && box && (
-        <span
-          ref={glassRef}
-          onTransitionEnd={refreshCoverage}
-          aria-hidden
-          className="pointer-events-none absolute top-0 left-0 z-20 [--segment-shadow-offset:1px] dark:[--segment-shadow-offset:0px]"
-          style={
-            {
-              translate: `${glassLeft}px ${box.y}px`,
-              width: box.w,
-              height: box.h,
-              // 只有真拖起来才关过渡：按下那一下要"滑"过去，不能瞬移；
-              // 拖动中必须有过渡就得跟手失效，会拖影。宽高不加：栏等宽不需要，
-              // 且宽高过渡会每帧触发 ResizeObserver 重建纹理。
-              transition: drag?.moved ? "none" : stableGlass ? STABLE_BACKDROP_GLIDE : GLIDE,
-              // 画布外扩量：GlassLens 的 inset 类读它，与 shapes 的中心同源
-              "--lens-margin": `${lensMargin}px`,
-              "--glass-gray": "calc(1 - var(--glass-segment-press, 0))",
-              "--shadow-glass-sm": "0 var(--segment-shadow-offset) 3px color-mix(in srgb, var(--shadow-glass-ink) calc(100% * var(--glass-segment-press, 0)), transparent)",
-            } as React.CSSProperties
-          }
-        >
-          <GlassLens
-            live
-            motion={3}
-            motionReference={rootRef}
-            lens={pressProgressRef}
-            shapes={[
-              {
-                cx: lensMargin + box.w / 2,
-                cy: lensMargin + box.h / 2,
-                hw: box.w / 2,
-                hh: box.h / 2,
-                radius: box.h / 2,
-                swell: 1,
-              },
-            ]}
-            {...(useBrowserBackdropOnly
-              ? { browserBackdrop: true as const, stabilizeBackdrop: stableGlass, onOutlineChange: items ? setInkOutline : undefined }
-              : { browserBackdrop: true, backdrop: paintTrack, ink: paintInk })}
-            fallback={
-              <span
-                className="absolute rounded-full"
-                style={{
-                  inset: lensMargin,
-                  backgroundColor: "var(--glass-segment-fallback-color, color-mix(in oklab, var(--muted) calc(100% - 35% * var(--glass-segment-press, 0)), transparent))",
-                  boxShadow: "var(--glass-segment-fallback-shadow, none)",
-                  filter: "drop-shadow(var(--shadow-glass-sm))",
-                  scale: "calc(1 + 0.2 * var(--glass-segment-press, 0))",
-                }}
-              />
-            }
-            // 单选组单独给 0.10：滑块只轻压背景轨道，不把段里的字明显缩小
-            className={cn(
-              "absolute inset-[calc(var(--lens-margin)*-1)] [--glass-lens-decay:0.7]",
-              !stableGlass && "[--glass-lens-compress:0.10]"
-            )}
-          />
-        </span>
+        <SegmentGlass
+          box={box}
+          glassLeft={glassLeft}
+          glassRef={glassRef}
+          rootRef={rootRef}
+          refreshCoverage={refreshCoverage}
+          stableGlass={stableGlass}
+          liveLens={liveLens}
+          useBrowserBackdropOnly={useBrowserBackdropOnly}
+          onOutlineChange={items ? setInkOutline : undefined}
+          paintInk={paintInk}
+          progress={glassMotion.progress}
+        />
       )}
     </ToggleGroupPrimitive.Root>
   )

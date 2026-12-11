@@ -1,7 +1,6 @@
 package com.mui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,31 +20,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPainter
@@ -64,30 +55,23 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mui.glass.EaseOutQuad
-import com.mui.glass.GlassLens
-import com.mui.glass.GlassShadowLevel
-import com.mui.glass.GlassTokens
-import com.mui.glass.LensShape
+import com.mui.glass.SegmentGlass
+import com.mui.glass.drawSegmentGlassTrack
+import com.mui.glass.rememberSegmentGlassMotion
+import com.mui.glass.segmentGlassMargin
 import com.mui.glass.glassCanvasPx
 import com.mui.glass.glassPageColor
 import com.mui.theme.LocalMuiPalette
-import com.mui.theme.muiElevation
+import com.mui.glass.segmentGlassShadow
 import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
 import com.mui.token.MuiRadius
 import com.mui.token.MuiTypography
-import kotlinx.coroutines.flow.first
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * 本文件是 web `src/components/ui/toggle-group.tsx` 的逐行移植。
- *
- * 移植原则：**结构、常量、状态机、几何推导全部一一对应**，注释里的 `web:` 就是对面那一行。
- * 不在这里"改良"手感 —— 手感由玻璃引擎与令牌决定，组件只负责把几何和状态喂准。
- * 任何与 web 不同的地方都必须写成 ⚠️ 并说明原因，否则就是移植偏差（历史 bug 全部出在这）。
+ * 切换组负责布局、手势与选中项。分段玻璃预设和运动由 com.mui.glass 提供。
  */
 
 /** 单选组的一个栏目。web: `ToggleGroupSegmentedItem` */
@@ -134,16 +118,11 @@ private val SEG_STACK_H = SEG_STACK_PAD_V * 2 + SEG_ICON + SEG_STACK_GAP + SEG_S
 private val ROOT_PAD = 3.dp
 
 /** web: `const GLIDE = "translate 280ms cubic-bezier(0.32, 0.72, 0, 1)"` */
-private const val GLIDE_MS = 280
 private val GLIDE_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** web: `transition-colors duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)]` */
 private const val SEG_COLOR_MS = 280
 
-/** web: `const LENS_MARGIN_RATIO = 0.6` —— 画布外扩 = 段高 × 这个比例 */
-private const val LENS_MARGIN_RATIO = 0.6f
-
-/** web: 玻璃的拖动阈值 `Math.abs(dx) > 3` */
 private val DRAG_SLOP = 3.dp
 
 /** 一档分段控件的几何（字号 / 行高 / 段高 / 左右内边距），布局与背面重绘共用同一份 */
@@ -286,8 +265,6 @@ private fun SegmentedToggleGroup(
     // ── web: useState 区 ────────────────────────────────────────────
     /** web: `const [segs, setSegs] = useState<SegBox[]>([])` —— 每个段的盒子 */
     var geom by remember { mutableStateOf<List<SegGeom>>(emptyList()) }
-    /** web: `const [drag, setDrag] = useState<Drag|null>(null)` */
-    var drag by remember { mutableStateOf<DragState?>(null) }
     /** web: `const [pending, setPending] = useState<number|null>(null)` —— 松手吸附到哪一段 */
     var pending by remember { mutableStateOf<Int?>(null) }
     var rootOrigin by remember { mutableStateOf<Offset?>(null) }
@@ -333,65 +310,17 @@ private fun SegmentedToggleGroup(
     // ── web: 派生量（每次 render 重算）──────────────────────────────
     val trackMin = segs.firstOrNull()?.x ?: 0f
     val trackMax = segs.lastOrNull()?.x ?: trackMin
-    fun clampX(x: Float) = x.coerceIn(trackMin, trackMax)
-
     /** web: `const box = segs[pending ?? active]` */
     val box = segs.getOrNull(pending ?: active)
 
-    /** 玻璃的渲染位置：拖动中跟手，其余时刻读滑行动画的实时值（≈ CSS transition 的计算值） */
-    var glassX by remember { mutableFloatStateOf(0f) }
-    var placed by remember { mutableStateOf(false) }
-    val dragLeft = drag?.takeIf { it.moved }?.let { clampX(it.baseX + it.dx) }
-    val glassLeft = dragLeft ?: if (placed) glassX else box?.x ?: 0f
+    val motion = rememberSegmentGlassMotion(box?.x, trackMin, trackMax)
+    val glassLeft = if (motion.left.isNaN()) box?.x ?: 0f else motion.left
 
     // 依据当前帧的玻璃边界着色。滑到一半时，由透镜里的 ink 负责绘制被覆盖的部分。
     val tolerance = density.density
     val coveredIndex = if (box == null) -1 else segs.indexOfFirst {
         abs(it.x - glassLeft) < tolerance && abs(it.y - box.y) < tolerance &&
             abs(it.w - box.w) < tolerance && abs(it.h - box.h) < tolerance
-    }
-
-    val pressProgress = remember { Animatable(0f) }
-    var pressSequence by remember { mutableIntStateOf(0) }
-    var pressCancelled by remember { mutableStateOf(false) }
-    LaunchedEffect(pressSequence, pressCancelled) {
-        if (pressSequence == 0) return@LaunchedEffect
-        val animation = tween<Float>(GlassTokens.pressDurationMs.roundToInt(), easing = EaseOutQuad)
-        if (!pressCancelled) {
-            pressProgress.animateTo(1f, animation)
-            // 快速点击也完整播放一次外鼓，按住不放时停在峰值。
-            snapshotFlow { drag == null }.first { it }
-        }
-        pressProgress.animateTo(0f, animation)
-    }
-
-    /** web: `const lensMargin = box ? Math.ceil(box.h * LENS_MARGIN_RATIO) : 0` */
-    val lensMarginPx = box?.let { ceil(it.h * LENS_MARGIN_RATIO).toInt() } ?: 0
-
-    // ── web: 玻璃的滑行（CSS transition 的等价物）────────────────────
-    // web 只对 translate 加 280ms 过渡；换段（含按下即锚定）、松手吸附都是同一条。
-    // 首帧必须 snap：元素第一次出现就在终点，不会从 0 滑过来。
-    LaunchedEffect(box?.x, drag?.moved) {
-        if (drag?.moved == true) return@LaunchedEffect
-        val target = box?.x ?: return@LaunchedEffect
-        if (!placed) {
-            placed = true
-            glassX = target
-            return@LaunchedEffect
-        }
-        val from = glassX
-        if (abs(target - from) < 0.5f) {
-            glassX = target
-            return@LaunchedEffect
-        }
-        val t0 = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val p = ((now - t0) / 1_000_000f / GLIDE_MS).coerceIn(0f, 1f)
-            glassX = from + (target - from) * GLIDE_EASING.transform(p)
-            if (p >= 1f) break
-        }
-        glassX = target
     }
 
     /** web: `const swallow = React.useRef(false)` —— 手势处理过的这一发 click 要拦下来，别再提交一次 */
@@ -403,7 +332,6 @@ private fun SegmentedToggleGroup(
     val latestSegs by rememberUpdatedState(segs)
     val latestCurrent by rememberUpdatedState(current)
     val latestCommit by rememberUpdatedState<(String) -> Unit> { v -> commit(v) }
-    val baseShape = RoundedCornerShape(50)
 
     Box(
         modifier = modifier
@@ -415,9 +343,9 @@ private fun SegmentedToggleGroup(
             // web: `relative inline-flex w-fit touch-none items-center rounded-full
             //       border border-input bg-card p-0.5 shadow-sm select-none`
             // 不裁切：玻璃画布要外扩到根容器之外（web 无 overflow:hidden）。
-            .muiElevation("sm", baseShape)
+            .segmentGlassShadow(motion)
             .drawBehind {
-                drawSegmentedTrack(Offset.Zero, this.size, palette.card, palette.input)
+                drawSegmentGlassTrack(Offset.Zero, this.size, palette.card, palette.input, motion.progress)
             }
             .pointerInput(items.size, count, disabled, geom.size, size) {
                 if (disabled || geom.isEmpty()) return@pointerInput
@@ -442,9 +370,7 @@ private fun SegmentedToggleGroup(
                     }
                     // web: 拖动基准就用"按下的那一段"，与刚提交的选中段同源。
                     var d = DragState(x0 = down.position.x, baseX = seg.x, w = seg.w, dx = 0f, moved = false)
-                    drag = d
-                    pressCancelled = false
-                    pressSequence++
+                    motion.press()
                     var released = false
                     try {
                         while (true) {
@@ -458,7 +384,7 @@ private fun SegmentedToggleGroup(
                             }
                             if (d.dx != dx || d.moved != moved) {
                                 d = d.copy(dx = dx, moved = moved)
-                                drag = d
+                                if (moved) motion.follow(clampLive(d.baseX + dx))
                             }
                             if (!change.pressed) {
                                 released = true
@@ -467,15 +393,12 @@ private fun SegmentedToggleGroup(
                         }
                     } finally {
                         // web: handlePointerUp —— 没真拖起来就当普通点击（选中值已经切过了）；
-                        //      真拖起来了就按"玻璃中心落在哪一段"吸附提交。
-                        drag = null
+                        //      拖动时按指针落点提交，玻璃由引擎继续追赶。
                         if (!released) {
-                            pressCancelled = true
+                            motion.cancel()
                             swallowClick = false
                         } else if (d.moved) {
                             val endX = clampLive(d.baseX + d.dx)
-                            // 先把渲染位置落到松手点，动画再从这儿起步（= CSS 从当前值过渡）
-                            glassX = endX
                             val center = endX + d.w / 2f
                             var to = 0
                             var best = Float.MAX_VALUE
@@ -486,12 +409,15 @@ private fun SegmentedToggleGroup(
                                     to = i
                                 }
                             }
+                            motion.release(liveSegs.getOrNull(to)?.x ?: d.baseX)
                             if (liveSegs.getOrNull(to)?.on != true) {
                                 // web: setPending(to) 后再 click —— pending 压在 data-state 更新之前，
                                 //      避免玻璃先弹回旧段
                                 pending = to
                                 latestItems.getOrNull(to)?.let { latestCommit(it.value) }
                             }
+                        } else {
+                            motion.release()
                         }
                     }
                 }
@@ -578,10 +504,9 @@ private fun SegmentedToggleGroup(
         // ── 玻璃滑块（web: z-20 的 span + GlassLens）─────────────────
         val placedBox = box
         if (origin != null && placedBox != null && placedBox.w > 0f && placedBox.h > 0f) {
-            val d = density.density
             val wPx = placedBox.w
             val hPx = placedBox.h
-            val marginPx = lensMarginPx
+            val marginPx = segmentGlassMargin(wPx, hPx)
             // 画布原点（相对根容器 border box）：玻璃盒左上 − 外扩量，取整到像素。
             // 球心 / 背面全部按"浮点值 − 这个整数原点"反推，取整丢掉的小数因此不会累积。
             val originX = (glassLeft - marginPx).roundToInt()
@@ -604,20 +529,12 @@ private fun SegmentedToggleGroup(
                 )
             }
 
-            /** web: `shapes={[{ cx: m + box.w/2, cy: m + box.h/2, hw, hh, radius: box.h/2, swell: 1 }]}` */
-            val shapes = listOf(
-                LensShape(
-                    cx = (glassLeft - originX + wPx / 2f) / d,
-                    cy = (placedBox.y - originY + hPx / 2f) / d,
-                    hw = wPx / d / 2f,
-                    hh = hPx / d / 2f,
-                    radius = hPx / d / 2f,
-                    swell = 1f,
-                )
-            )
-
-            GlassLens(
+            SegmentGlass(
                 pageColor = pageColor,
+                motion = motion,
+                center = Offset(glassLeft - originX + wPx / 2f, placedBox.y - originY + hPx / 2f),
+                segmentSize = Size(wPx, hPx),
+                hasIcon = items.getOrNull(pending ?: active)?.icon != null,
                 modifier = Modifier
                     .offset { IntOffset(originX - padPx, originY - padPx) }
                     .glassCanvasPx(
@@ -626,23 +543,13 @@ private fun SegmentedToggleGroup(
                         offsetXPx = 0,
                         offsetYPx = 0,
                     ),
-                live = true,
-                motion = 3,
-                lens = pressProgress.value,
-                // 段内位移驱动惯性；页面滚动时，灰度和阴影仍只跟随按压进度。
-                motionPosition = Offset(originX.toFloat(), originY.toFloat()),
-                pressChangesSurface = true,
-                // web: `[--glass-lens-compress:0.10] [--glass-lens-decay:0.7]`
-                lensCompress = 0.10f,
-                lensDecay = 0.7f,
-                shadow = GlassShadowLevel.SM,
-                shapes = shapes,
                 backdrop = {
-                    drawSegmentedTrack(
+                    drawSegmentGlassTrack(
                         Offset(-originX.toFloat(), -originY.toFloat()),
                         Size(rootSize.width.toFloat(), rootSize.height.toFloat()),
                         palette.card,
                         palette.input,
+                        motion.progress,
                     )
                 },
                 // ── web: paintInk（内容层：字 / 图标，一律用激活色重绘）────
@@ -678,23 +585,6 @@ private fun SegmentedToggleGroup(
             )
         }
     }
-}
-
-/**
- * 绘制分段底座和描边。正常绘制与玻璃采样共用边界、颜色和抗锯齿。
- */
-private fun DrawScope.drawSegmentedTrack(origin: Offset, bounds: Size, fill: Color, border: Color) {
-    val stroke = 1.dp.toPx()
-    val radius = minOf(bounds.width, bounds.height) / 2f
-    if (radius <= stroke / 2f) return
-    drawRoundRect(fill, origin, bounds, CornerRadius(radius))
-    drawRoundRect(
-        color = border,
-        topLeft = origin + Offset(stroke / 2f, stroke / 2f),
-        size = Size(bounds.width - stroke, bounds.height - stroke),
-        cornerRadius = CornerRadius(radius - stroke / 2f),
-        style = Stroke(stroke),
-    )
 }
 
 /** 段文字：与 ink 层共用同一个 TextStyle（连 LocalMuiTextStyle 继承都一致） */

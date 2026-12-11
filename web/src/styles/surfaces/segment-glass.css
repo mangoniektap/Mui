@@ -1,0 +1,77 @@
+.segment-glass-live:has(> canvas) > span[aria-hidden] {
+  /* 限定浏览器滤镜的合成范围，外扩画布不能覆盖相邻栏的字形。 */
+  clip-path: inset(calc(50% - var(--seg-full-height) / 2) calc(50% - var(--seg-full-width) / 2) round 999px);
+}
+
+.segment-glass-live:has(> canvas) {
+  transform: scale(var(--seg-stretch, 1), calc(1 / var(--seg-stretch, 1)));
+  scale: calc(var(--seg-rest-x) + (1 - var(--seg-rest-x)) * var(--glass-segment-press, 0))
+         calc(var(--seg-rest-y) + (1 - var(--seg-rest-y)) * var(--glass-segment-press, 0));
+}
+
+.segment-glass-track {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  --segment-press: var(--glass-segment-press, 0);
+  --glass-gray-alpha: 0.5;
+  --glass-body-shade: 0.085;
+  --glass-body-peak: 0.13;
+  --glass-press-swell: 0.24;
+  --glass-lens-compress: 0.18;
+  --glass-lens-chroma: 2.5px;
+  --glass-segment-fallback-color: color-mix(in srgb, var(--glass-gray-color) calc((100% * var(--glass-gray-alpha)) * (1 - var(--segment-press)) + 12% * var(--segment-press)), transparent);
+  --glass-segment-fallback-shadow: inset 0 0 8px color-mix(in srgb, var(--glass-gray-color) calc(28% * var(--segment-press)), transparent);
+}
+
+.segment-glass-track > .segment-glass-lens {
+  --glass-lens-arc-spread: 0.46;
+  --glass-lens-band: 0.19;
+  --glass-lens-bend: 0.39;
+  --glass-rim-light: oklch(0.45 0 0);
+  --glass-rim-top: 0.40;
+  --glass-rim-bottom: 0.38;
+}
+
+/* 纯文字底条较矮，给端点内侧的圆弧留出空间。 */
+.segment-glass-track[data-glass-content="text"] > .segment-glass-lens {
+  --glass-lens-arc-spread: 0.38;
+  --glass-lens-band: 0.15;
+}
+
+.segment-glass-track > .segment-glass-lens::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: calc(var(--seg-highlight-width, 0px) - 2px);
+  height: calc(var(--seg-highlight-height, 0px) - 2px);
+  border-radius: var(--seg-highlight-radius, 50%);
+  opacity: var(--segment-press);
+  background:
+    radial-gradient(ellipse 46% 12% at 50% 0%, rgb(255 255 255 / 95%), transparent),
+    radial-gradient(ellipse 42% 10% at 50% 100%, rgb(255 255 255 / 85%), transparent);
+  box-shadow:
+    inset 2px 1px 3px rgb(255 255 255 / 65%),
+    inset -2px -1px 3px rgb(220 250 255 / 38%),
+    inset 0 2px 1px -1px rgb(255 255 255 / 90%),
+    inset 0 -2px 2px -1px rgb(255 255 255 / 70%),
+    inset 0 5px 7px -4px rgb(0 0 0 / 14%),
+    0 5px 8px -3px rgb(0 0 0 / 22%);
+}
+
+.segment-glass-track::before {
+  content: "";
+  position: absolute;
+  inset: 1px -1px;
+  border: 1px solid color-mix(in oklab, var(--foreground) calc(5% * var(--segment-press)), var(--border));
+  border-radius: inherit;
+  box-shadow: var(--elevation-sm);
+  background-color: color-mix(in oklab, var(--glass-rim-light) calc(24% * var(--segment-press)), color-mix(in oklab, var(--popover) 50%, transparent));
+  background-clip: padding-box;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  scale: calc(1 + 0.03 * var(--segment-press));
+  pointer-events: none;
+}

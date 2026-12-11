@@ -77,6 +77,7 @@ uniform float uRadius[3];
 uniform float uBulge[3];
 
 uniform float uBendBand;
+uniform float uArcSpread;
 uniform float uBend;
 uniform float uCompress;
 // 凹透镜常驻：强度只有 uCompress 一个来源，按压进度不参与光学
@@ -138,7 +139,11 @@ half4 main(float2 p) {
         float2 v = p - uCenter[i];
         float2 vv = v;
         float2 motionScale = float2(1.0);
-        if (uMotionAmp > 0.0005) {
+        if (uArcSpread > 0.0) {
+            float stretch = max(0.5, 1.0 + uMotionAmp);
+            motionScale = float2(1.0 / stretch, stretch);
+            vv = v * motionScale;
+        } else if (uMotionAmp > 0.0005) {
             // 保体积应变 s·t=1；s 由这块玻璃在画布里的真实余量封顶。
             // 画布外扩只按按压外鼓预算，uBulge 已吃掉大半，惯性再放大就会被切平。
             // 放大侧按 s 封顶，收缩侧仍按**原始 sWant** 走：余量不足时形变不会整个
@@ -202,6 +207,26 @@ half4 main(float2 p) {
             float overQ = max(sdRoundRect(q, hv, br), 0.0);
             tapR -= n * max(max(sdRoundRect(tapR, hv, br), 0.0) - overQ, 0.0) * w;
             tapB -= n * max(max(sdRoundRect(tapB, hv, br), 0.0) - overQ, 0.0) * w;
+            if (uArcSpread > 0.0) {
+                // 与 Web 一致，沿胶囊弧面单调回采，笔画不会在边缘折返。
+                float side = smoothstep(0.05, 0.85, abs(n.x));
+                float profile = clamp(1.0 - depth / (bevel * mix(0.55, 1.15, side)), 0.0, 1.0);
+                float incident = 0.96 * profile * mix(0.26, 1.0, side);
+                float bend = mn * (0.4 + uBend) * tan(asin(incident) - asin(incident / 1.5));
+                float band = mn * uArcSpread;
+                float arcT = clamp(1.0 - depth / band, 0.0, 1.0);
+                float arc = arcT * arcT * arcT * (1.0 - 0.5 * arcT);
+                float fan = smoothstep(0.08, 0.74, abs(n.x));
+                float ramp = smoothstep(0.0, 1.0, arcT);
+                float spread = mix(0.5 * uChroma * pow(profile, 0.8) * mix(0.25, 1.0, side),
+                    uChroma * 0.28 * ramp, fan);
+                float compression = uCompress * smoothstep(0.6, 0.9, abs(vv.y) / bh);
+                float2 rail = float2(0.0, vv.y * (1.0 / max(1.0 - compression, 0.25) - 1.0));
+                float arcShift = mix(bend, band * arc * min(0.99, 0.6 + uBend), fan);
+                q = v + (rail * (1.0 - fan * ramp) - n * arcShift) * opt / motionScale;
+                tapR = q + n * spread * opt / motionScale;
+                tapB = q - n * spread * opt / motionScale;
+            }
             half4 trackR = sampleLayer(uCenter[i] + tapR, 0.0);
             half4 trackG = sampleLayer(uCenter[i] + q, 0.0);
             half4 trackB = sampleLayer(uCenter[i] + tapB, 0.0);
@@ -218,6 +243,11 @@ half4 main(float2 p) {
                 inkB -= n * max(max(sdRoundRect(inkB, hv, br), 0.0) - overInk, 0.0) * w;
                 // 三通道各自合成：R/B 用自己错位位置的 ink 覆盖度。
                 // 共用中心 alpha 会把错位造成的覆盖差异统一裁掉，色散就没了
+                if (uArcSpread > 0.0) {
+                    qInk = q;
+                    inkR = tapR;
+                    inkB = tapB;
+                }
                 half4 inkR4 = sampleLayer(uCenter[i] + inkR, uRes.y);
                 half4 inkG4 = sampleLayer(uCenter[i] + qInk, uRes.y);
                 half4 inkB4 = sampleLayer(uCenter[i] + inkB, uRes.y);
@@ -253,6 +283,11 @@ half4 main(float2 p) {
             sc = mix(sc, uRimLight.rgb, bottomLight);
             sc = mix(sc, uRimDark.rgb, sideShade);
 
+            if (uArcSpread > 0.0) {
+                float edge = depth / uDpr;
+                float gleam = smoothstep(0.4, 1.25, edge) * (1.0 - smoothstep(1.25, 3.2, edge));
+                sc = mix(sc, float3(1.0), gleam * opt * (0.38 + 0.45 * abs(n.y)));
+            }
             sc = mix(sc, float3(1.0), uBody);
             sc = mix(sc, uGrayColor.rgb, uGray);
             opacity = 1.0 - (1.0 - opacity) * (1.0 - topLight) * (1.0 - bottomLight) * (1.0 - sideShade)
