@@ -18,7 +18,11 @@ Mui/
 └── kotlin/                 # Kotlin 实现
 ```
 
-#### 登记子模块
+## MUI 调用方自动更新规范
+
+所有 Web、Android 和桌面壳接入项目都必须在开发启动、IDE 项目同步和构建读取 MUI 前自动检查 `origin/main`。首次运行自动初始化 `libs/mui`，日常使用无需手动更新。命令行、IDE、CI 和直接启动底层构建工具的入口应共用同一套逻辑，不能只在某个包装命令中检查。
+
+### 登记子模块
 
 在接入项目的 Git 根目录执行一次。将本仓库的 [同步脚本](integrations/sync-mui.sh) 保存为接入项目的 `scripts/sync-mui.sh`，并随项目提交。Windows 使用 Git for Windows 随附的 shell。
 
@@ -30,17 +34,17 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 
 在接入项目的 `.gitattributes` 中添加 `scripts/sync-mui.sh text eol=lf`。已接入的项目可以沿用现有子模块路径 `libs/mui`。旧配置如果使用了 sparse checkout 或浅克隆，请执行 `git -C libs/mui sparse-checkout disable`，并仅在浅克隆时执行 `git -C libs/mui fetch --unshallow origin`。
 
-克隆接入项目后，执行 `git submodule update --init -- libs/mui` 检出项目记录的版本。IDE 同步、开发服务器和构建直接使用本地子模块。
+### 同步行为与验收
 
-#### 检查与更新 Mui
-
-在开发启动和构建前，从接入项目根目录运行 `sh ./scripts/sync-mui.sh android` 或 `sh ./scripts/sync-mui.sh web`。同步脚本按以下顺序处理：
+以 [integrations/sync-mui.sh](integrations/sync-mui.sh) 为唯一脚本模板。接入项目将副本保存在子模块外，保证首次检出也能启动。模板变更时同步更新各项目副本。由构建入口在项目根目录调用脚本，Android 传 `android`，Web 传 `web`。
 
 1. 用 `git -C libs/mui rev-parse HEAD` 读取本地提交 SHA。
 2. 用 `git fetch` 更新 `origin/main`，Git 按需下载本地缺失的对象。
 3. 比对两个 SHA。相同时可以直接调试 `libs/mui` 里的本地改动。有新版本时，子模块干净且可快进才会自动更新。
 
 脚本会输出实际使用的 SHA。远端暂时不可达时，会提示所用的本地版本。发现新版本时，如果子模块有本地改动或提交分叉，脚本会提示并停止。接入项目自身的代码改动可以照常保留。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
+
+验收时从旧版直接启动正常构建，核对 `git -C libs/mui rev-parse HEAD` 和 `git -C libs/mui ls-remote origin refs/heads/main`。再次构建应保持同一 SHA。开启配置缓存后也要检查更新。断网时已初始化的项目应明确提示本地版本，首次初始化失败必须停止。不得自动暂存、提交或覆盖本地修改。
 
 ### Android 接入
 
@@ -49,9 +53,21 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 将下方代码添加到接入项目的 `settings.gradle.kts`。放在 `pluginManagement` 和 `plugins` 块之后、引用 Mui 的位置之前。Android Studio 和 Gradle 命令行共用这个设置。
 
 ```kotlin
+// 在加载 Mui 之前同步。读取 exec 输出，让 Gradle 复用配置缓存前也会重新检查远端。
+val muiSync = providers.exec {
+    workingDir(settingsDir)
+    commandLine("git", "-c", "alias.mui-sync=!sh ./scripts/sync-mui.sh", "mui-sync", "android")
+    isIgnoreExitValue = true
+}
+val muiLog = muiSync.standardError.asText.get().trim()
+if (muiSync.result.get().exitValue != 0) {
+    throw GradleException("[Mui] 自动同步失败\n$muiLog")
+}
+logger.lifecycle(muiLog)
+
 val muiBuild = file("libs/mui/kotlin")
 if (!muiBuild.resolve("settings.gradle.kts").isFile) {
-    throw GradleException("Mui 子模块未初始化。请在项目根目录运行 git submodule update --init -- libs/mui")
+    throw GradleException("[Mui] 同步后缺少 libs/mui/kotlin/settings.gradle.kts")
 }
 
 includeBuild(muiBuild) {
@@ -71,26 +87,26 @@ dependencies {
 
 ### Web 接入
 
-在接入项目的 `package.json` 中添加同步命令和开发、构建钩子。
-
-```json
-{
-  "scripts": {
-    "mui:sync": "git -c \"alias.mui-sync=!sh ./scripts/sync-mui.sh\" mui-sync web",
-    "predev": "npm run mui:sync",
-    "dev": "vite",
-    "prebuild": "npm run mui:sync",
-    "build": "tsc && vite build"
-  }
-}
-```
-
-通过 `npm run dev` 和 `npm run build` 启动前端，钩子会同步 Mui 并按需安装 Web 依赖。如果 IDE 直接启动 Vite，也可以在 Vite 配置的开发与构建入口调用同步脚本。Vite 从子模块读取组件，和应用共用 React 与 React DOM。精确别名需要放在应用的 `@` 别名前。
+像 M11BU 一样，在 `vite.config.ts` 的配置函数内同步，覆盖 Vite 直启、npm 和 Tauri。开发与构建脚本分别执行 `vite` 和 `vite build`，需要类型检查时在同步后运行。预览已构建产物可跳过同步。保留项目原有插件和配置，React 与 React DOM 由应用和 MUI 共用。
 
 ```ts
+import { execFileSync } from "node:child_process"
 import { fileURLToPath, URL } from "node:url"
+import { defineConfig } from "vite"
 
+const projectRoot = fileURLToPath(new URL("./", import.meta.url))
 const mui = fileURLToPath(new URL("./libs/mui/web/src", import.meta.url))
+
+export default defineConfig(({ command, isPreview }) => {
+  if (!isPreview) {
+    const options = { cwd: projectRoot, stdio: "inherit" } as const
+    execFileSync("git", ["-c", "alias.mui-sync=!sh ./scripts/sync-mui.sh", "mui-sync", "web"], options)
+    if (command === "build") {
+      execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], options)
+    }
+  }
+  return { resolve }
+})
 
 // vite.config.ts 中的 resolve
 const resolve = {

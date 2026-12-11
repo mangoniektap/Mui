@@ -50,7 +50,6 @@ import com.mui.glass.GlassLens
 import com.mui.glass.glassCanvasPx
 import com.mui.glass.GlassShadowLevel
 import com.mui.glass.LensShape
-import com.mui.glass.glassPageColor
 import com.mui.theme.LocalIsDark
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiElevation
@@ -87,7 +86,7 @@ private data class SwitchGlassGeo(
 
 /**
  * 开关：点击切换；按住可沿轨道左右拖动，松手按落点是否过半吸附。
- * 玻璃球走 GlassLens（按住 = 透明档、平时 = 玉白档），背面解析绘制（页面色 + 轨道胶囊）。
+ * 玻璃球走 GlassLens（按住 = 透明档、平时 = 玉白档），背面采样页面并叠加轨道胶囊。
  *
  * @param checked 受控状态（null = 非受控，走 defaultChecked）
  * @param defaultChecked 初始状态（非受控时用）
@@ -110,7 +109,6 @@ fun MuiSwitch(
 ) {
     val palette = LocalMuiPalette.current
     val isDark = LocalIsDark.current
-    val pageColor = glassPageColor()
     val density = LocalDensity.current
 
     var inner by remember { mutableStateOf(defaultChecked) }
@@ -267,7 +265,7 @@ fun MuiSwitch(
             )
         }
         GlassLens(
-            pageColor = pageColor,
+            samplePage = true,
             modifier = Modifier
                 // 画布 = 球外扩四周 margin（= web 的 inset:-6px）：glassCanvas 显式摆放，
                 // 不吃父对齐也不被父约束夹（requiredSize/offset/绘制位移三条路都叠过错偏移）。

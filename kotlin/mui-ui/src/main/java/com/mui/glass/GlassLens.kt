@@ -174,7 +174,7 @@ fun GlassLens(
     ink: (DrawScope.() -> Unit)? = null,
     backdrop: DrawScope.() -> Unit,
 ) = GlassLens(
-    pageColor = Color.Unspecified,
+    samplePage = false,
     shapes = shapes,
     modifier = modifier,
     live = live,
@@ -208,7 +208,7 @@ internal data class GlassOptics(
 /** 控件专用入口。页面图层先录入背面，再叠上随控件移动的轨道。 */
 @Composable
 internal fun GlassLens(
-    pageColor: Color,
+    samplePage: Boolean,
     shapes: List<LensShape>,
     modifier: Modifier = Modifier,
     live: Boolean = false,
@@ -230,7 +230,7 @@ internal fun GlassLens(
     val glassPalette = com.mui.theme.LocalGlassPalette.current
     val isDark = com.mui.theme.LocalIsDark.current
     val densityScale = LocalDensity.current.density
-    val source = LocalGlassBackdrop.current.takeIf { pageColor != Color.Unspecified }
+    val source = LocalGlassBackdrop.current.takeIf { samplePage }
     var lensOrigin by remember(source) { mutableStateOf<Offset?>(null) }
     val shader = remember { GlassShaderSource.compile() }
     val input = rememberGraphicsLayer()
@@ -347,7 +347,7 @@ internal fun GlassLens(
                     input.record(this, layoutDirection, IntSize(width, if (ink == null) height else height * 2)) {
                         clipRect(right = viewport.width, bottom = viewport.height) {
                             drawContext.size = viewport
-                            if (pageColor != Color.Unspecified) drawRect(pageColor)
+                            // 没有采样源时保留透明像素，让实际下层透出，避免主题底色盖住图片。
                             val pageOrigin = source?.origin
                             val glassOrigin = lensOrigin
                             if (source != null && pageOrigin != null && glassOrigin != null) {

@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -56,11 +55,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mui.glass.SegmentGlass
-import com.mui.glass.drawSegmentGlassTrack
+import com.mui.glass.segmentTrack
 import com.mui.glass.rememberSegmentGlassMotion
 import com.mui.glass.segmentGlassMargin
 import com.mui.glass.glassCanvasPx
-import com.mui.glass.glassPageColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.glass.segmentGlassShadow
 import com.mui.theme.muiFocusRing
@@ -172,7 +170,7 @@ private data class DragState(
 /**
  * 开关组。
  *
- * - [ToggleGroupType.Single] → web 的 `type="single"`：白胶囊底座 + 玻璃滑块分段控件
+ * - [ToggleGroupType.Single] → Web 的 `type="single"`，磨砂轨道与玻璃滑块共享页面采样。
  * - [ToggleGroupType.Multiple] → web 的 `type="multiple"`：一排 toggle 按钮
  *
  * @param items 栏目清单
@@ -246,7 +244,6 @@ private fun SegmentedToggleGroup(
     disabled: Boolean,
 ) {
     val palette = LocalMuiPalette.current
-    val pageColor = glassPageColor()
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val metrics = metricsOf(size)
@@ -314,6 +311,7 @@ private fun SegmentedToggleGroup(
     val box = segs.getOrNull(pending ?: active)
 
     val motion = rememberSegmentGlassMotion(box?.x, trackMin, trackMax)
+    val track = segmentTrack(motion.progress)
     val glassLeft = if (motion.left.isNaN()) box?.x ?: 0f else motion.left
 
     // 依据当前帧的玻璃边界着色。滑到一半时，由透镜里的 ink 负责绘制被覆盖的部分。
@@ -340,13 +338,9 @@ private fun SegmentedToggleGroup(
                 rootSize = it.size
             }
             .alpha(if (disabled) 0.5f else 1f)
-            // web: `relative inline-flex w-fit touch-none items-center rounded-full
-            //       border border-input bg-card p-0.5 shadow-sm select-none`
             // 不裁切：玻璃画布要外扩到根容器之外（web 无 overflow:hidden）。
             .segmentGlassShadow(motion)
-            .drawBehind {
-                drawSegmentGlassTrack(Offset.Zero, this.size, palette.card, palette.input, motion.progress)
-            }
+            .then(track.surface(origin, motion.progress))
             .pointerInput(items.size, count, disabled, geom.size, size) {
                 if (disabled || geom.isEmpty()) return@pointerInput
                 awaitEachGesture {
@@ -530,7 +524,6 @@ private fun SegmentedToggleGroup(
             }
 
             SegmentGlass(
-                pageColor = pageColor,
                 motion = motion,
                 center = Offset(glassLeft - originX + wPx / 2f, placedBox.y - originY + hPx / 2f),
                 segmentSize = Size(wPx, hPx),
@@ -544,11 +537,9 @@ private fun SegmentedToggleGroup(
                         offsetYPx = 0,
                     ),
                 backdrop = {
-                    drawSegmentGlassTrack(
-                        Offset(-originX.toFloat(), -originY.toFloat()),
+                    track.refract(
+                        this, Offset(-originX.toFloat(), -originY.toFloat()),
                         Size(rootSize.width.toFloat(), rootSize.height.toFloat()),
-                        palette.card,
-                        palette.input,
                         motion.progress,
                     )
                 },

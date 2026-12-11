@@ -51,7 +51,6 @@ import com.mui.glass.GlassLens
 import com.mui.glass.glassCanvasPx
 import com.mui.glass.GlassShadowLevel
 import com.mui.glass.LensShape
-import com.mui.glass.glassPageColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
@@ -109,7 +108,6 @@ fun MuiSlider(
 ) {
     val palette = LocalMuiPalette.current
     val density = LocalDensity.current
-    val pageColor = glassPageColor()
     val vertical = orientation == Orientation.Vertical
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reversed = vertical || rtl
@@ -241,7 +239,7 @@ fun MuiSlider(
                 ) {
                     val pressed = pressedIndex == index
                     GlassLens(
-                        pageColor = pageColor,
+                        samplePage = true,
                         modifier = Modifier.glassCanvasPx(
                             widthPx = (THUMB_W * d).roundToInt() + margin * 2,
                             heightPx = (THUMB_H * d).roundToInt() + margin * 2,

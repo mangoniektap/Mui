@@ -230,8 +230,11 @@ half4 main(float2 p) {
             half4 trackR = sampleLayer(uCenter[i] + tapR, 0.0);
             half4 trackG = sampleLayer(uCenter[i] + q, 0.0);
             half4 trackB = sampleLayer(uCenter[i] + tapB, 0.0);
-            float3 sc = float3(trackR.r, trackG.g, trackB.b);
-            float3 opacity = float3(trackR.a, trackG.a, trackB.a);
+            // AGSL 读取预乘颜色。半透明边缘按中心覆盖率收回色散，避免 RGB 越过 alpha。
+            float sharedCoverage = min(trackG.a, min(trackR.a, trackB.a));
+            float3 dispersed = float3(trackR.r, trackG.g, trackB.b);
+            float3 sc = mix(trackG.rgb, dispersed, sharedCoverage);
+            float3 opacity = float3(trackG.a);
             // 内容层只走凸透镜位移，不除 mc：文字 / 图标折射但不缩小。
             // 色散两层都要做：彩边主要来自文字这种高对比边缘，只给背景层分通道会看不见
             if (uHasInk > 0.5) {
@@ -285,15 +288,22 @@ half4 main(float2 p) {
 
             if (uArcSpread > 0.0) {
                 float edge = depth / uDpr;
-                float gleam = smoothstep(0.4, 1.25, edge) * (1.0 - smoothstep(1.25, 3.2, edge));
-                sc = mix(sc, float3(1.0), gleam * opt * (0.38 + 0.45 * abs(n.y)));
+                // 分段预设的上下椭圆高光与内缘亮线随玻璃轮廓拉伸，保留中央透光区域。
+                float2 unit = vv / max(float2(bw, bh) - uDpr, float2(0.001));
+                float top = 0.95 * max(0.0, 1.0 - length((unit + float2(0.0, 1.0)) / float2(0.92, 0.24)));
+                float bottom = 0.85 * max(0.0, 1.0 - length((unit - float2(0.0, 1.0)) / float2(0.84, 0.20)));
+                float inset = smoothstep(0.5, 1.25, edge) * (1.0 - smoothstep(1.25, 3.5, edge));
+                float gleam = max(max(top, bottom), inset * (0.38 + 0.45 * abs(n.y))) * opt;
+                sc = mix(sc, float3(1.0), gleam);
+                opacity = mix(opacity, float3(1.0), gleam);
             }
             sc = mix(sc, float3(1.0), uBody);
             sc = mix(sc, uGrayColor.rgb, uGray);
             opacity = 1.0 - (1.0 - opacity) * (1.0 - topLight) * (1.0 - bottomLight) * (1.0 - sideShade)
                 * (1.0 - uBody) * (1.0 - uGray);
 
-            col = mix(col, float4(sc, max(opacity.r, max(opacity.g, opacity.b))), cov);
+            float coverage = max(opacity.r, max(opacity.g, opacity.b));
+            col = mix(col, float4(min(sc, float3(coverage)), coverage), cov);
             a = max(a, cov);
         }
     }
