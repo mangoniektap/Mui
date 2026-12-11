@@ -2,7 +2,7 @@
 import * as React from "react"
 
 export function useSegmentGlassMotion({
-  rootRef, glassRef, trackMin, trackMax, liveLens, refreshCoverage, maxSpeed = 440,
+  rootRef, glassRef, trackMin, trackMax, liveLens, refreshCoverage, maxSpeed = Math.max(440, (trackMax - trackMin) / 0.27),
 }: {
   rootRef: React.RefObject<HTMLElement | null>
   glassRef: React.RefObject<HTMLElement | null>

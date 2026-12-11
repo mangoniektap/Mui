@@ -312,12 +312,12 @@ private fun SegmentedToggleGroup(
 
     val motion = rememberSegmentGlassMotion(box?.x, trackMin, trackMax)
     val track = segmentTrack(motion.progress)
-    val glassLeft = if (motion.left.isNaN()) box?.x ?: 0f else motion.left
+    val glassLeft = motion.visualLeft(box?.x ?: 0f, trackMin, trackMax, density.density)
 
     // 依据当前帧的玻璃边界着色。滑到一半时，由透镜里的 ink 负责绘制被覆盖的部分。
     val tolerance = density.density
     val coveredIndex = if (box == null) -1 else segs.indexOfFirst {
-        abs(it.x - glassLeft) < tolerance && abs(it.y - box.y) < tolerance &&
+        abs(it.x - (if (motion.left.isNaN()) box.x else motion.left)) < tolerance && abs(it.y - box.y) < tolerance &&
             abs(it.w - box.w) < tolerance && abs(it.h - box.h) < tolerance
     }
 

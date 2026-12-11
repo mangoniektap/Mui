@@ -42,9 +42,29 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 2. 用 `git fetch` 更新 `origin/main`，Git 按需下载本地缺失的对象。
 3. 比对两个 SHA。相同时可以直接调试 `libs/mui` 里的本地改动。有新版本时，子模块干净且可快进才会自动更新。
 
-脚本会输出实际使用的 SHA。远端暂时不可达时，会提示所用的本地版本。发现新版本时，如果子模块有本地改动或提交分叉，脚本会提示并停止。接入项目自身的代码改动可以照常保留。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
+脚本输出实际使用的 SHA。有新版本且子模块有本地改动或提交分叉时，停止并提示处理冲突。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
 
-验收时从旧版直接启动正常构建，核对 `git -C libs/mui rev-parse HEAD` 和 `git -C libs/mui ls-remote origin refs/heads/main`。再次构建应保持同一 SHA。开启配置缓存后也要检查更新。断网时已初始化的项目应明确提示本地版本，首次初始化失败必须停止。不得自动暂存、提交或覆盖本地修改。
+### GitHub 连接失败时的处理
+
+正常入口只尝试一次。首次克隆或拉取失败时，脚本立即以非零状态退出，并在终端打印适用于当前平台的命令。Vite、Tauri、Android Studio 和 Gradle 都必须停止本次构建，禁止自动重试、自动切换 IP 或沿用旧版继续打包。
+
+在**调用项目根目录**复制执行日志中的一条命令。以下命令适用于 Windows CMD 和 PowerShell。
+
+**Web / Tauri（M11BU）**
+
+```shell
+git -c http.curloptResolve=github.com:443:20.205.243.166 -c "alias.mui-sync=!sh ./scripts/sync-mui.sh" mui-sync web --prepare
+```
+
+**Android（Mcoc、MView、Memorize）**
+
+```shell
+git -c http.curloptResolve=github.com:443:20.205.243.166 -c "alias.mui-sync=!sh ./scripts/sync-mui.sh" mui-sync android --prepare
+```
+
+`-c` 仅为这次手动同步指定 GitHub 地址，保留 HTTPS 证书校验。若该地址也不可用，恢复网络后可去掉 `-c http.curloptResolve=github.com:443:20.205.243.166` 再手动执行。同步成功后，10 分钟内重新启动原构建，例如 `npm run tauri build` 或 `.\gradlew.bat :app:assembleDebug`。脚本在 Git 元数据目录中记录本次核验的 SHA，仅供同一项目、同一平台的下一次启动使用。超时、版本变化或已使用后，恢复常规联网检查。
+
+验收时核对正常入口与配置缓存下的行为。对照 `git -C libs/mui rev-parse HEAD` 与远端 `main`，模拟断网并检查退出码和命令，手动同步后重新构建，再确认后续构建恢复联网。不得自动暂存、提交或覆盖本地修改。
 
 ### Android 接入
 
@@ -56,11 +76,13 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 // 在加载 Mui 之前同步。读取 exec 输出，让 Gradle 复用配置缓存前也会重新检查远端。
 val muiSync = providers.exec {
     workingDir(settingsDir)
-    commandLine("git", "-c", "alias.mui-sync=!sh ./scripts/sync-mui.sh", "mui-sync", "android")
+    commandLine("git", "-c", "alias.mui-sync=!sh ./scripts/sync-mui.sh", "mui-sync", "android", "--gradle")
     isIgnoreExitValue = true
 }
 val muiLog = muiSync.standardError.asText.get().trim()
 if (muiSync.result.get().exitValue != 0) {
+    // 消费本次同步失败，下次启动重新检查远端。
+    file(".gradle/mui-sync-failed").delete()
     throw GradleException("[Mui] 自动同步失败\n$muiLog")
 }
 logger.lifecycle(muiLog)

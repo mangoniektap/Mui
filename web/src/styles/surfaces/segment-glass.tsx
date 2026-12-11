@@ -18,11 +18,13 @@ export function segmentGlassMargin(height: number) {
 type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number) => void
 
 export function SegmentGlass({
-  box, glassLeft, glassRef, rootRef, refreshCoverage, stableGlass, liveLens,
+  box, glassLeft, trackMin, trackMax, glassRef, rootRef, refreshCoverage, stableGlass, liveLens,
   useBrowserBackdropOnly, onOutlineChange, paintInk, progress: pressProgressRef,
 }: {
   box: { w: number; h: number; y: number }
   glassLeft: number
+  trackMin: number
+  trackMax: number
   glassRef: React.RefObject<HTMLSpanElement | null>
   rootRef: React.RefObject<HTMLElement | null>
   refreshCoverage: () => void
@@ -104,6 +106,10 @@ export function SegmentGlass({
   const insetY = Math.round(box.h * 0.06)
   const insetX = Math.max(0, insetY - 2)
   // 实时折射图需要异步解码。按压时复用展开尺寸的图，让合成层连续缩放。
+  // 以三栏图文组的 108px 行程为基准，补偿长底条按压放大 3% 后额外伸出的部分。
+  const travel = trackMax - trackMin
+  const extraScale = travel > 108 && liveLens ? 0.03 * (travel - 108) / travel : 0
+  const position = `var(--seg-follow-x, ${glassLeft}px)`
   const lensWidth = box.w - 2 * insetX
   const lensHeight = box.h - 2 * insetY
   return (
@@ -114,7 +120,8 @@ export function SegmentGlass({
       className="segment-glass-lens pointer-events-none absolute top-0 left-0 z-20 [--segment-shadow-offset:1px] dark:[--segment-shadow-offset:0px]"
       style={
         {
-          translate: `var(--seg-follow-x, ${glassLeft}px) ${box.y}px`,
+          translate: `${position} ${box.y}px`,
+          transform: extraScale ? `translateX(calc((${position} - ${(trackMin + trackMax) / 2}px) * ${extraScale} * var(--glass-segment-press, 0)))` : undefined,
           width: box.w,
           height: box.h,
           transition: `var(--seg-transition, ${stableGlass ? STABLE_BACKDROP_GLIDE : GLIDE})`,

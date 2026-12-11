@@ -21,6 +21,16 @@ internal class SegmentGlassMotion {
     var following by mutableStateOf(false)
     var target by mutableFloatStateOf(0f)
 
+    /** 底条从中心放大 3%，补偿超出三栏基准行程的横向位移。 */
+    fun visualLeft(anchor: Float, minX: Float, maxX: Float, density: Float): Float {
+        val x = if (left.isNaN()) anchor else left
+        val travel = maxX - minX
+        val baseline = 108f * density
+        if (travel <= baseline) return x
+        val scale = 0.03f * (travel - baseline) / travel
+        return x + (x - (minX + maxX) / 2f) * scale * progress
+    }
+
     fun press() {
         sequence++
         released = false
@@ -52,7 +62,7 @@ private val glide = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 /** 与 Web 的 useSegmentGlassMotion 共用时序、限速和两组弹簧系数。 */
 @Composable
 internal fun rememberSegmentGlassMotion(
-    anchor: Float?, minX: Float, maxX: Float, maxSpeedDp: Float = 440f,
+    anchor: Float?, minX: Float, maxX: Float, maxSpeedDp: Float? = null,
 ): SegmentGlassMotion {
     val state = remember { SegmentGlassMotion() }
     val density = LocalDensity.current.density
@@ -95,7 +105,8 @@ internal fun rememberSegmentGlassMotion(
     }
     LaunchedEffect(state.following, state.sequence, minX, maxX, density, maxSpeedDp) {
         if (!state.following) return@LaunchedEffect
-        val limit = maxSpeedDp * density
+        // 默认让长底条可在约 270ms 内跨越首尾，实例显式指定的上限优先。
+        val limit = maxSpeedDp?.times(density) ?: maxOf(440f * density, (maxX - minX) / 0.27f)
         var x = if (state.left.isNaN()) anchor ?: minX else state.left
         var velocity = 0f
         var strain = state.stretch

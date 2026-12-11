@@ -473,6 +473,8 @@ function ToggleGroup({
         <SegmentGlass
           box={box}
           glassLeft={glassLeft}
+          trackMin={trackMin}
+          trackMax={trackMax}
           glassRef={glassRef}
           rootRef={rootRef}
           refreshCoverage={refreshCoverage}
