@@ -119,7 +119,7 @@ function Invoke-Push {
     if (-not (Test-RemoteOrigin)) { return }
 
     # 4: 检查状态
-    $changes = & git status --short 2>&1
+    $changes = & git status --porcelain
     if ($LASTEXITCODE -ne 0) {
         Write-Err "git status 执行失败。"
         return
@@ -132,6 +132,20 @@ function Invoke-Push {
         $prompt = "即将提交并推送，是否继续？[y/N]"
     }
     else {
+        # 按实际 push 配置检查远端，避免本地跟踪分支过期造成误判。
+        $preview = & git push --dry-run --porcelain --no-verify
+        if ($LASTEXITCODE -ne 0) {
+            $preview | ForEach-Object { Write-Host $_ }
+            Write-Err "推送预检查失败，请检查上方 Git 提示。"
+            return
+        }
+
+        # porcelain 的引用记录以状态字符和制表符开头，= 表示已是最新。
+        if (-not ($preview -match '^[^=]\t')) {
+            Write-Info "工作区干净，没有需要推送的提交。"
+            return
+        }
+
         $prompt = "即将推送现有提交，是否继续？[y/N]"
     }
 
