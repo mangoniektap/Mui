@@ -362,7 +362,7 @@ function ToggleGroup({
     const dx = e.clientX - d.x0
     const dy = e.clientY - d.y0
     if (Math.abs(dx) > 3) d.moved = true
-    glassMotion.follow(d.baseX + dx, d.baseX, dy)
+    glassMotion.follow(d.baseX, dx, dy, d.moved)
   }
 
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {

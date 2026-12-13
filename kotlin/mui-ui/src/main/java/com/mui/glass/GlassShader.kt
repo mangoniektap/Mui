@@ -223,7 +223,7 @@ half4 main(float2 p) {
                 float ramp = smoothstep(0.0, 1.0, arcT);
                 float spread = mix(0.5 * uChroma * pow(profile, 0.8) * mix(0.25, 1.0, side),
                     uChroma * 0.28 * ramp, fan);
-                float compression = uCompress * smoothstep(0.6, 0.9, abs(vv.y) / bh);
+                float compression = (uHasInk > 0.0 ? 0.0 : uCompress) * smoothstep(0.6, 0.9, abs(vv.y) / bh);
                 float2 rail = float2(0.0, vv.y * (1.0 / max(1.0 - compression, 0.25) - 1.0));
                 float arcShift = mix(bend, band * arc * min(0.99, 0.6 + uBend), fan);
                 q = v + (rail * (1.0 - fan * ramp) - n * arcShift) * opt / motionScale;

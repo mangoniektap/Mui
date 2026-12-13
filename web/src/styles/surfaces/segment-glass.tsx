@@ -53,32 +53,12 @@ export function SegmentGlass({
         item.style.setProperty("--seg-ink-scale", String(scale))
       }
     }
-    if (root && !outline?.directInk) root.style.removeProperty("--seg-rail-clip")
     if (!outline) return
     // 高光跟随当前实际显示的折射轮廓，包括拖动时的拉伸。
     const glass = glassRef.current
     if (glass) {
       const width = outline.right - outline.left
       const height = outline.bottom - outline.top
-      if (root && outline.directInk) {
-        // 原轨道只画在透镜外，避免浏览器再次折射同一条边。
-        const r = root.getBoundingClientRect()
-        const scale = 1 + segmentPreset.segmentGrow * pressProgressRef.current
-        const cx = r.width / 2 + ((outline.left + outline.right - r.left - r.right) / 2) / scale
-        const cy = (r.height - 4) / 2 + (outline.top + outline.bottom - r.top - r.bottom) / (2 * scale)
-        const hole = (zoom: number) => {
-          const rx = outline.radiusX / zoom
-          const ry = outline.radiusY / zoom
-          const dx = width / (2 * zoom) - rx
-          return `M${cx-dx} ${cy-ry}H${cx+dx}A${rx} ${ry} 0 0 1 ${cx+dx} ${cy+ry}H${cx-dx}A${rx} ${ry} 0 0 1 ${cx-dx} ${cy-ry}Z`
-        }
-        const outer = `M-16 -16H${r.width+16}V${r.height+16}H-16Z`
-        root.style.setProperty("--seg-rail-clip", `path(evenodd,"${outer}${hole(scale)}")`)
-        // 以透镜中心压缩内层底色，反算裁剪半径，让内外两层沿同一轮廓相接。
-        const inner = scale * (1 - SEGMENT_COMPRESSION * pressProgressRef.current)
-        root.style.setProperty("--seg-rail-inner", `path("${hole(inner)}")`)
-        root.style.setProperty("--seg-rail-transform", `translate(${(cx-r.width/2)*(scale-inner)}px, ${(cy-(r.height-4)/2)*(scale-inner)}px) scale(${inner})`)
-      }
       glass.style.setProperty("--seg-highlight-width", `${width}px`)
       glass.style.setProperty("--seg-highlight-height", `${height}px`)
       glass.style.setProperty("--seg-highlight-radius", `${outline.radiusX}px / ${outline.radiusY}px`)
@@ -139,34 +119,7 @@ export function SegmentGlass({
     [glassRef, rootRef, lensMargin]
   )
 
-  // 图文和内侧轨道共用透镜中心、按压进度和压缩率。轨道的轮廓与图文一起送进着色器。
-  const paintSegmentSurface = React.useCallback<Painter>((ctx, width, height, dpr) => {
-    const root = rootRef.current
-    const glass = glassRef.current
-    if (!root || !glass) return false
-    const r = root.getBoundingClientRect()
-    const g = glass.getBoundingClientRect()
-    const y = g.top + g.height / 2
-    const progress = pressProgressRef.current
-    const scale = 1 - SEGMENT_COMPRESSION * progress
-    const railScale = 1 + segmentPreset.segmentGrow * progress
-    const railWidth = r.width * railScale * scale
-    const railHeight = (r.height - 4) * railScale * scale
-    ctx.save()
-    ctx.beginPath()
-    const x = g.left + g.width / 2
-    const left = x + (r.left + r.width / 2 - x) * scale - railWidth / 2
-    const top = y + (r.top + r.height / 2 - y) * scale - railHeight / 2
-    ctx.roundRect(left, top,
-      railWidth, railHeight, railHeight / 2)
-    ctx.strokeStyle = getComputedStyle(root, "::before").borderTopColor
-    ctx.lineWidth = 1
-    ctx.stroke()
-    const ready = paintInk(ctx, width, height, dpr)
-    ctx.restore()
-    return ready
-  }, [rootRef, glassRef, pressProgressRef, paintInk])
-
+  // 浏览器采样连续底座。只把图标与文字交给独立的内容层，避免重复绘制轨道。
   const insetY = Math.round(box.h * 0.06)
   const insetX = Math.max(0, insetY - 2)
   // 实时折射图需要异步解码。按压时复用展开尺寸的图，让合成层连续缩放。
@@ -186,8 +139,8 @@ export function SegmentGlass({
         {
           "--seg-anchor-x": `${glassLeft}px`,
           translate: extraScale
-            ? `calc(${position} + (${position} - ${(trackMin + trackMax) / 2}px) * ${extraScale} * var(--glass-segment-press, 0)) calc(${box.y}px + var(--seg-pull-y, 0px))`
-            : `${position} calc(${box.y}px + var(--seg-pull-y, 0px))`,
+            ? `calc(${position} + (${position} - ${(trackMin + trackMax) / 2}px) * ${extraScale} * var(--glass-segment-press, 0)) ${box.y}px`
+            : `${position} ${box.y}px`,
           width: box.w,
           height: box.h,
           transition: `var(--seg-transition, ${liveLens ? GLIDE : stableGlass ? STABLE_BACKDROP_GLIDE : "translate 280ms cubic-bezier(.32,.72,0,1)"})`,
@@ -223,7 +176,7 @@ export function SegmentGlass({
           },
         ]}
         {...(useBrowserBackdropOnly
-          ? { browserBackdrop: true as const, ink: liveLens ? paintSegmentSurface : undefined, stabilizeBackdrop: stableGlass, onOutlineChange: onOutlineChange ? updateOutline : undefined }
+          ? { browserBackdrop: true as const, ink: liveLens ? paintInk : undefined, stabilizeBackdrop: stableGlass, onOutlineChange: onOutlineChange ? updateOutline : undefined }
           : { browserBackdrop: true, backdrop: paintTrack, ink: paintInk })}
         fallback={
           <span

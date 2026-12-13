@@ -108,7 +108,7 @@ uniform float uClear; // --glass-clear 1 = 轮廓内 alpha 只由「玻璃改变
 
 uniform float uBrowserBackdrop;
 uniform float uStableBackdrop; // 位移图使用固定的基准轮廓
-uniform float uLiveBackdrop; // 变形透镜直接采样浏览器中的文字和背景
+uniform float uLiveBackdrop; // 1 = 浏览器背景，2 = 带独立图文的连续轨道
 uniform int uDisplacementChannel; // 0 = 玻璃，1–3 = R/G/B 位移图
 uniform float uDisplacementScale; // 位移图所用 feDisplacementMap 的设备像素范围
 uniform float uDisplacementEdgeJoin; // 浏览器整景与原画接合的内侧宽度
@@ -200,6 +200,11 @@ void main() {
         rayOffset = railOffset
           - screenNormal * mix(bendDistance, shift, fan) - screenNormal * wavelength * spread;
         diffusion = max(diffusion, 0.85 * fan * smoothstep(0.05, 0.95, t));
+      }
+      // 分段轨道保持整高，仅将两端圆弧轻微收进透镜，避免纵向采到轨道外。
+      if (liveOptics && uLiveBackdrop > 1.5) {
+        rayOffset.y -= railOffset.y;
+        rayOffset.x += v.x * uCompress;
       }
       if (!liveOptics) {
         // 复用背景的弧面法线与色散，图文不参与轨道的垂直压缩。
@@ -1116,7 +1121,9 @@ function RenderGlassLens({
     gl.uniform1f(u.uFill, latest.current.fillOutside ? 1 : 0);
     gl.uniform1f(u.uBrowserBackdrop, latest.current.browserBackdrop ? 1 : 0);
     gl.uniform1f(u.uStableBackdrop, stableBackdrop ? 1 : 0);
-    gl.uniform1f(u.uLiveBackdrop, liveBackdrop ? 1 : 0);
+    // 位移图只依赖取样模式，按压进度和图标解码不应触发重新烘焙。
+    const backdropMode = liveBackdrop ? (latest.current.ink ? 2 : 1) : 0;
+    gl.uniform1f(u.uLiveBackdrop, backdropMode);
 
     if (latest.current.browserBackdrop && canvas) {
       if (backdrop && Math.max(jade, gray) >= 0.999) {
@@ -1134,7 +1141,7 @@ function RenderGlassLens({
         const animatedGeometry = stableBackdrop ? [] : [...bul, ...inverseStretch];
         const bakedStrength = backdrop ? [jade, gray] : [];
         const key = [width, height, dpr, Number(backdrop !== undefined), Number(stableBackdrop),
-          bendBand, arcSpread, bend, compress, chroma, span, decay, ...paintedPosition, ...cen, ...hal, ...rad, ...animatedGeometry, ...bakedStrength]
+          bendBand, arcSpread, bend, compress, chroma, span, decay, ...paintedPosition, ...cen, ...hal, ...rad, ...animatedGeometry, backdropMode, ...bakedStrength]
           .map((value) => Math.round(value * 100)).join(",");
         page.publish({
           key, width, height, scale,

@@ -371,7 +371,7 @@ private fun SegmentedToggleGroup(
                             val dy = change.position.y - down.position.y
                             if (d.dx != dx || d.moved != moved || dy != 0f || motion.following) {
                                 d = d.copy(dx = dx, moved = moved)
-                                motion.follow(d.baseX + dx, dy)
+                                motion.follow(d.baseX + if (moved) dx else 0f, abs(dx) - abs(dy))
                             }
                             if (!change.pressed) {
                                 released = true
@@ -491,8 +491,7 @@ private fun SegmentedToggleGroup(
             // 画布原点（相对根容器 border box）：玻璃盒左上 − 外扩量，取整到像素。
             // 球心 / 背面全部按"浮点值 − 这个整数原点"反推，取整丢掉的小数因此不会累积。
             val originX = (glassLeft - marginPx).roundToInt()
-            val glassTop = placedBox.y + motion.pullY
-            val originY = (glassTop - marginPx).roundToInt()
+            val originY = (placedBox.y - marginPx).roundToInt()
             // 用实测画布原点减去实际内边距，得到相对内容区的偏移。
             val padPx = with(density) { ROOT_PAD.roundToPx() }
             val painters: List<VectorPainter?> = items.map { item ->
@@ -513,7 +512,7 @@ private fun SegmentedToggleGroup(
 
             SegmentGlass(
                 motion = motion,
-                center = Offset(glassLeft - originX + wPx / 2f, glassTop - originY + hPx / 2f),
+                center = Offset(glassLeft - originX + wPx / 2f, placedBox.y - originY + hPx / 2f),
                 segmentSize = Size(wPx, hPx),
                 restTint = env.colors.ink, dark = env.colors.dark,
                 modifier = Modifier

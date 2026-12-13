@@ -15,8 +15,7 @@ internal class SegmentGlassMotion {
     val pressMotion = GlassPressMotion(expandMs = SegmentPreset.segmentExpand.toFloat(), releaseMs = SegmentPreset.segmentRelease.toFloat(), maxStepMs = SegmentPreset.segmentExpand.toFloat())
     val progress get() = pressMotion.progress
     var following by mutableStateOf(false)
-    var pullY by mutableFloatStateOf(0f)
-    var targetY by mutableFloatStateOf(0f)
+    var pullDistance by mutableFloatStateOf(0f)
     var target by mutableFloatStateOf(0f)
 
     /** 底条从中心放大 5%，补偿超出三栏基准行程的横向位移。 */
@@ -34,13 +33,12 @@ internal class SegmentGlassMotion {
         tap = travel
         pressMotion.press()
         following = false
-        pullY = 0f
-        targetY = 0f
+        pullDistance = 0f
         stretch = 0f
     }
 
-    fun follow(x: Float, dy: Float = 0f) {
-        targetY = dy
+    fun follow(x: Float, pull: Float = 0f) {
+        pullDistance = pull
         tap = false
         target = x
         following = true
@@ -55,8 +53,7 @@ internal class SegmentGlassMotion {
         tap = false
         pressMotion.cancel()
         following = false
-        pullY = 0f
-        targetY = 0f
+        pullDistance = 0f
         stretch = 0f
     }
 }
@@ -107,7 +104,6 @@ internal fun rememberSegmentGlassMotion(
         var x = if (state.left.isNaN()) anchor ?: minX else state.left
         val edgeLimit = SegmentPreset.segmentOverdrag * density
         var velocity = 0f
-        var vy = 0f
         var strain = state.stretch
         var strainVelocity = 0f
         var last = withFrameNanos { it }
@@ -116,25 +112,20 @@ internal fun rememberSegmentGlassMotion(
             var remaining = minOf(Tokens.springMaxStep / 1000f, (now - last) / 1_000_000_000f)
             last = now
             val raw = state.target
-            val dy = state.targetY
+            val distance = state.pullDistance
             val edge = raw.coerceIn(minX, maxX)
             val target = edge + edgeLimit * kotlin.math.tanh((raw - edge) / (2f * edgeLimit))
-            val targetY = edgeLimit / 2f * kotlin.math.tanh(dy / edgeLimit)
-            val pull = (abs(target - edge) - abs(targetY)) * SegmentPreset.segmentGrow / edgeLimit
+            val pull = SegmentPreset.segmentPull * kotlin.math.tanh(distance / edgeLimit)
             while (remaining > 0f) {
                 val dt = minOf(remaining, 1f / Tokens.springStepHz)
                 remaining -= dt
                 velocity = (velocity + ((target - x) * Tokens.springFollow - Tokens.springDamping * velocity) * dt).coerceIn(-limit, limit)
                 x += velocity * dt
-                vy += ((targetY - state.pullY) * Tokens.springFollow - Tokens.springDamping * vy) * dt
-                state.pullY += vy * dt
                 val goal = Tokens.springStrain * abs(velocity) / limit + pull
                 strainVelocity += ((goal - strain) * Tokens.springStretch - Tokens.springStretchDamping * strainVelocity) * dt
                 strain += strainVelocity * dt
             }
-            val arrived = abs(target - x) < 0.1f * density && abs(velocity) < 3f * density &&
-                abs(targetY - state.pullY) < 0.1f * density && abs(vy) < 3f * density
-            if (arrived) state.pullY = targetY
+            val arrived = abs(target - x) < 0.1f * density && abs(velocity) < 3f * density
             state.left = if (arrived) target else x
             state.stretch = strain
             if (arrived && abs(strain - pull) < 0.002f && abs(strainVelocity) < 0.05f) {
@@ -143,7 +134,7 @@ internal fun rememberSegmentGlassMotion(
                     state.following = false
                     break
                 }
-                snapshotFlow { state.pressMotion.released || state.target != raw || state.targetY != dy }.first { it }
+                snapshotFlow { state.pressMotion.released || state.target != raw || state.pullDistance != distance }.first { it }
                 last = withFrameNanos { it }
             }
         }

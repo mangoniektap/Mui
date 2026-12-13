@@ -21,7 +21,8 @@ export const segmentPreset = {
   "segmentSettleDelay": 220,
   "segmentSettleTime": 200,
   "segmentSqueeze": 0.09,
-  "segmentOverdrag": 8,
+  "segmentOverdrag": 4,
+  "segmentPull": 0.018,
   "segmentBaseline": 108,
   "segmentIconWidth": 74,
   "segmentGrow": 0.05,
@@ -60,7 +61,7 @@ export const inputPreset = {
 } as const
 export const switchPreset = {
   "motionSwitch": "cubic-bezier(0.22, 0.8, 0.22, 1)",
-  "switchOverdrag": 3,
+  "switchPull": 0.025,
   "switchInset": 1.5,
   "switchGrow": 0.14,
   "switchBand": 0.48,

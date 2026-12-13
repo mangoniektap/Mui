@@ -83,7 +83,7 @@ fun MuiSwitch(
     val trackW = size.trackW.dp
     val trackH = size.trackH.dp
     val travel = size.trackW - size.thumbW - SwitchInset * 2
-    val raw = (if (isChecked) travel else 0f) + dragX
+    val raw = (if (isChecked) travel else 0f) + if (dragging) dragX else 0f
     val preview = raw.coerceIn(0f, travel)
     val env = rememberGlassEnvironment(.5f, connect = !disabled)
     val trackColor = switchTrackColor(env.colors.off,preview/travel,dragging)
@@ -145,8 +145,8 @@ fun MuiSwitch(
                             val dx = (change.position.x - down.position.x).toDp().value
                             dragX = dx
                             dragY = (change.position.y - down.position.y).toDp().value
-                            dragging = dragging || dragX != 0f || dragY != 0f
                             if (abs(dx) > DRAG_THRESHOLD_DP) moved = true
+                            dragging = moved
                             if (moved) change.consume()
                             if (!change.pressed) {
                                 released = true
@@ -169,6 +169,6 @@ fun MuiSwitch(
         contentAlignment = Alignment.TopStart,
     ) {
         SwitchGlass(size.thumbW,size.thumbH,size.trackW,size.trackH,trackColor,env.colors,preview,dragging,motion,
-            excess = raw - preview, dy = dragY, drawTrackInLens = drawTrackInLens)
+            pull = abs(dragX) - abs(dragY), drawTrackInLens = drawTrackInLens)
     }
 }

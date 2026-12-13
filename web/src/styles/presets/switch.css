@@ -1,6 +1,6 @@
 [data-slot="switch-thumb"] {
   --motion-switch: cubic-bezier(0.22, 0.8, 0.22, 1);
-  --switch-overdrag: 3px;
+  --switch-pull: 0.025;
   --switch-inset: 1.5px;
   --switch-grow: 0.14;
   --switch-band: 0.48;
