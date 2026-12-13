@@ -201,10 +201,9 @@ void main() {
           - screenNormal * mix(bendDistance, shift, fan) - screenNormal * wavelength * spread;
         diffusion = max(diffusion, 0.85 * fan * smoothstep(0.05, 0.95, t));
       }
-      // 分段轨道保持整高，仅将两端圆弧轻微收进透镜，避免纵向采到轨道外。
+      // 分段轨道在透镜中心等比收缩，轨道本身保持连续，图文由独立通道缩放。
       if (liveOptics && uLiveBackdrop > 1.5) {
-        rayOffset.y -= railOffset.y;
-        rayOffset.x += v.x * uCompress;
+        rayOffset += v * (1.0 / max(1.0 - uCompress, 0.25) - 1.0) - railOffset;
       }
       if (!liveOptics) {
         // 复用背景的弧面法线与色散，图文不参与轨道的垂直压缩。

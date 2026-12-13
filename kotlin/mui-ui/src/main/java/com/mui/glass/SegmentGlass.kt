@@ -82,17 +82,23 @@ internal class SegmentTrack(
         }
     }
 
-    /** 无源时底条已在玻璃下方透出，再叠一遍半透明填充会使它变白。 */
+    /** 无采样源时只补缩小的轮廓，避免把下方已有的底色叠加两遍。 */
     fun refract(scope: DrawScope, offset: Offset, bounds: Size, progress: Float) {
-        if (source?.origin == null) return
+        val sampled = source?.origin != null
+        if (!sampled && progress == 0f) return
         val margin = scope.sampleMargin(bounds)
-        // 保持轨道高度，横向以玻璃中心为原点，保留首尾圆弧。
-        scope.scale(1f - SegmentCompression * progress, 1f, scope.center) {
-            translate(offset.x, offset.y) { paint(this, bounds, progress, true, margin) }
+        // 只缩小透镜内的轨道副本，外层底座保留完整的磨砂背景。
+        scope.scale(1f - SegmentCompression * progress, scope.center) {
+            translate(offset.x, offset.y) {
+                paint(this, bounds, progress, sampled, margin, outlineOnly = !sampled)
+            }
         }
     }
 
-    private fun paint(scope: DrawScope, bounds: Size, progress: Float, ready: Boolean, margin: Int) = with(scope) {
+    private fun paint(
+        scope: DrawScope, bounds: Size, progress: Float, ready: Boolean, margin: Int,
+        outlineOnly: Boolean = false,
+    ) = with(scope) {
         val stroke = 1.dp.toPx()
         val rect = trackBounds(bounds, progress)
         val radius = minOf(rect.width, rect.height) / 2f
@@ -103,9 +109,12 @@ internal class SegmentTrack(
                 translate(-margin.toFloat(), -margin.toFloat()) { drawLayer(blurred) }
             }
         }
-        drawRoundRect(fill, start + Offset(stroke, stroke),
-            Size(rect.width - 2 * stroke, rect.height - 2 * stroke), CornerRadius(radius - stroke))
-        drawRoundRect(border, start + Offset(stroke / 2f, stroke / 2f),
+        if (!outlineOnly) {
+            drawRoundRect(fill, start + Offset(stroke, stroke),
+                Size(rect.width - 2 * stroke, rect.height - 2 * stroke), CornerRadius(radius - stroke))
+        }
+        val rim = if (outlineOnly) border.copy(alpha = border.alpha * progress) else border
+        drawRoundRect(rim, start + Offset(stroke / 2f, stroke / 2f),
             Size(rect.width - stroke, rect.height - stroke), CornerRadius(radius - stroke / 2f),
             style = Stroke(stroke))
     }
