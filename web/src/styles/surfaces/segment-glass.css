@@ -10,11 +10,7 @@
   initial-value: 0px;
 }
 
-.segment-glass-live:has(> canvas) > span[aria-hidden] {
-  /* 限定浏览器滤镜的合成范围，外扩画布不能覆盖相邻栏的字形。 */
-  clip-path: inset(calc(50% - var(--seg-full-height) / 2) calc(50% - var(--seg-full-width) / 2) round 999px);
-}
-
+/* SVG 最后用位移图的 alpha 裁出透镜。叠加 CSS clip-path 会让 Edge 跳过图文组的折射。 */
 .segment-glass-live:has(> canvas) {
   transform: scale(var(--seg-stretch, 1), calc(1 / var(--seg-stretch, 1)));
   scale: calc(var(--seg-rest-x) + (1 - var(--seg-rest-x)) * var(--glass-segment-press, 0))

@@ -135,8 +135,6 @@ export function SegmentGlass({
           ...(!stableGlass && { "--glass-lens-compress": SEGMENT_COMPRESSION }),
           "--lens-margin": `${lensMargin}px`,
           ...(liveLens && {
-            "--seg-full-width": `${lensWidth * segmentPreset.segmentScaleX}px`,
-            "--seg-full-height": `${lensHeight * segmentPreset.segmentScaleY}px`,
             "--seg-rest-x": 1 / segmentPreset.segmentScaleX,
             "--seg-rest-y": 1 / segmentPreset.segmentScaleY,
           }),
