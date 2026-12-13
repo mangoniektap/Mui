@@ -316,11 +316,9 @@ function ToggleGroup({
         if (!text) continue
         const lr = label?.getBoundingClientRect()
         const ls = getComputedStyle(label ?? el)
-        const scale = direct ? parseFloat(ls.getPropertyValue("--seg-ink-scale")) || 1 : 1
         ctx.save()
         ctx.translate(lr && lr.width ? lr.left - g.left + m + lr.width / 2 : cx,
           lr && lr.height ? lr.top - g.top + m + lr.height / 2 : cy)
-        ctx.scale(scale, scale)
         ctx.font = `${ls.fontStyle} ${ls.fontWeight} ${ls.fontSize} ${ls.fontFamily}`
         ctx.fillStyle = tint
         ctx.textAlign = "center"

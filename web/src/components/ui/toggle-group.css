@@ -4,7 +4,6 @@
 
 [data-slot="toggle-group-ink"] > [data-ink="active"] {
   visibility: hidden;
-  scale: var(--seg-ink-scale, 1);
   color: var(--seg-active-color);
 }
 

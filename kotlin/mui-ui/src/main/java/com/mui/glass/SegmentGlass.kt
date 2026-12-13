@@ -173,13 +173,3 @@ internal fun SegmentGlass(
 }
 
 private const val SegmentCompression = SegmentPreset.segmentCompress
-
-/** 内容固定在布局中心，边缘经过时逐渐交给弧面折射。 */
-internal fun DrawScope.segmentInk(
-    pivot: Offset, lensX: Float, width: Float, progress: Float, content: DrawScope.() -> Unit,
-) {
-    val distance = kotlin.math.abs(pivot.x - lensX) / width.coerceAtLeast(1f)
-    val t = ((distance - SegmentPreset.segmentInkStart) / SegmentPreset.segmentInkRange).coerceIn(0f, 1f)
-    val weight = 1f - t*t*(3f-2f*t)
-    scale(1f - SegmentCompression * progress * weight, pivot = pivot, block = content)
-}

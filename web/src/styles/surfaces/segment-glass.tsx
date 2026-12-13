@@ -40,19 +40,6 @@ export function SegmentGlass({
 }) {
   const updateOutline = React.useCallback((outline: GlassOutline | null) => {
     onOutlineChange?.(outline)
-    const root = rootRef.current
-    if (root && liveLens) {
-      // 图文以各自的布局中心缩放。玻璃经过段间时，只留下弧面的局部折射。
-      const lensX = outline ? (outline.left + outline.right) / 2 : 0
-      for (const item of root.querySelectorAll<HTMLElement>('[data-slot="toggle-group-ink"]')) {
-        const rect = item.getBoundingClientRect()
-        const distance = Math.abs(rect.left + rect.width / 2 - lensX) / box.w
-        const t = Math.min(1, Math.max(0, (distance - segmentPreset.segmentInkStart) / segmentPreset.segmentInkRange))
-        const weight = outline ? 1 - t*t*(3 - 2*t) : 0
-        const scale = 1 - SEGMENT_COMPRESSION * pressProgressRef.current * weight
-        item.style.setProperty("--seg-ink-scale", String(scale))
-      }
-    }
     if (!outline) return
     // 高光跟随当前实际显示的折射轮廓，包括拖动时的拉伸。
     const glass = glassRef.current
@@ -63,7 +50,7 @@ export function SegmentGlass({
       glass.style.setProperty("--seg-highlight-height", `${height}px`)
       glass.style.setProperty("--seg-highlight-radius", `${outline.radiusX}px / ${outline.radiusY}px`)
     }
-  }, [glassRef, rootRef, pressProgressRef, onOutlineChange, liveLens, box.w])
+  }, [glassRef, onOutlineChange])
   const lensMargin = segmentGlassMargin(box.h, liveLens ? box.w : 0)
   /**
    * 由浏览器提供页面背景，轨道和导航文字独立绘制以保留原来的着色和折射。

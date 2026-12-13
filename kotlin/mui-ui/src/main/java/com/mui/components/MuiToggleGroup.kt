@@ -62,7 +62,6 @@ import com.mui.glass.SegmentGlass
 import com.mui.glass.GlassContent
 import com.mui.glass.rememberGlassEnvironment
 import com.mui.glass.segmentTrack
-import com.mui.glass.segmentInk
 import com.mui.glass.rememberSegmentGlassMotion
 import com.mui.glass.segmentGlassMargin
 import com.mui.glass.glassCanvasPx
@@ -534,34 +533,29 @@ private fun SegmentedToggleGroup(
                 ink = {
                     geom.forEachIndexed { i, g ->
                         val item = items.getOrNull(i) ?: return@forEachIndexed
-                        segmentInk(
-                            g.box.center - origin - Offset(originX.toFloat(), originY.toFloat()),
-                            glassLeft - originX + wPx / 2f, wPx, motion.progress,
-                        ) {
-                            g.icon?.let { iconBox ->
-                                val painter = painters.getOrNull(i) ?: return@let
-                                drawIntoCanvas { canvas ->
-                                    canvas.save()
-                                    canvas.translate(iconBox.left - origin.x - originX, iconBox.top - origin.y - originY)
-                                    with(painter) {
-                                        draw(
-                                            Size(iconBox.width, iconBox.height),
-                                            colorFilter = ColorFilter.tint(segActiveColor),
-                                        )
-                                    }
-                                    canvas.restore()
+                        g.icon?.let { iconBox ->
+                            val painter = painters.getOrNull(i) ?: return@let
+                            drawIntoCanvas { canvas ->
+                                canvas.save()
+                                canvas.translate(iconBox.left - origin.x - originX, iconBox.top - origin.y - originY)
+                                with(painter) {
+                                    draw(
+                                        Size(iconBox.width, iconBox.height),
+                                        colorFilter = ColorFilter.tint(segActiveColor),
+                                    )
                                 }
+                                canvas.restore()
                             }
-                            g.label?.let { labelBox ->
-                                val lr = textMeasurer.measure(item.label, inkStyles[i])
-                                drawText(
-                                    lr,
-                                    topLeft = Offset(
-                                        labelBox.center.x - origin.x - originX - lr.size.width / 2f,
-                                        labelBox.center.y - origin.y - originY - lr.size.height / 2f,
-                                    ),
-                                )
-                            }
+                        }
+                        g.label?.let { labelBox ->
+                            val lr = textMeasurer.measure(item.label, inkStyles[i])
+                            drawText(
+                                lr,
+                                topLeft = Offset(
+                                    labelBox.center.x - origin.x - originX - lr.size.width / 2f,
+                                    labelBox.center.y - origin.y - originY - lr.size.height / 2f,
+                                ),
+                            )
                         }
                     }
                 },
