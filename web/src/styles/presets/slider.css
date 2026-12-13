@@ -1,0 +1,7 @@
+[data-slot="slider-thumb"] {
+  --slider-width: 24px;
+  --slider-height: 16px;
+  --slider-margin: 10px;
+  --slider-band: 0.3;
+  --slider-compress: 0.2;
+}

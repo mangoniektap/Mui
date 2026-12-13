@@ -1,5 +1,7 @@
 package com.mui.components
 
+import com.mui.glass.LocalGlassContentMotion
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -88,9 +90,9 @@ fun MuiBubble(
         contentAlignment = if (alignEnd) Alignment.TopEnd else Alignment.TopStart,
     ) {
         val widthLimit = if (variant == BubbleVariant.Ghost) Modifier else Modifier.widthIn(max = maxWidth * 0.8f)
-        CompositionLocalProvider(LocalMuiBubbleVariant provides variant) {
+        CompositionLocalProvider(LocalGlassContentMotion provides true, LocalMuiBubbleVariant provides variant) {
             Column(
-                modifier = widthLimit,
+                modifier = widthLimit.chatMotion(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
                 content = content,
@@ -116,7 +118,8 @@ fun MuiBubbleContent(
     val palette = LocalMuiPalette.current
     val isDark = LocalIsDark.current
     val variant = LocalMuiBubbleVariant.current
-    val surface = bubbleContentSurface(variant, palette, isDark)
+    val target = bubbleContentSurface(variant, palette, isDark)
+    val surface = target.copy(background = chatColor(target.background), foreground = chatColor(target.foreground))
     val ghost = variant == BubbleVariant.Ghost
     val shape = if (ghost) RoundedCornerShape(0.dp) else RoundedCornerShape(MuiRadius.xl)
 
@@ -205,7 +208,7 @@ fun MuiBubbleReactions(
 ) {
     val palette = LocalMuiPalette.current
     Row(
-        modifier = modifier
+        modifier = modifier.chatMotion()
             .background(palette.muted, CircleShape)
             .border(3.dp, palette.card, CircleShape)
             .padding(horizontal = 6.dp, vertical = 2.dp),

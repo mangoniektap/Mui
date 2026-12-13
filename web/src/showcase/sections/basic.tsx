@@ -1,5 +1,8 @@
-import { ArrowRight, Check, LoaderCircle, Mail, Plus, Star } from "lucide-react";
+import { useState } from "react";
+import { ListFilter, X, ArrowRight, Check, LoaderCircle, Mail, Plus, Star } from "lucide-react";
 
+import { InputGroup, InputGroupInput, InputGroupAddon } from "@/components/ui/input-group";
+import { Search } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,9 +19,37 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Demo, Label } from "@/showcase/Demo";
 
+function GlassToolbar({dark}:{dark:boolean}) {
+  const [selected,setSelected] = useState(false)
+  const [query,setQuery] = useState("")
+  return (
+    <div className={dark ? "grid gap-5 rounded-2xl bg-neutral-950 p-6" : "grid gap-5 rounded-2xl bg-neutral-50 p-6"}>
+      <div className="flex items-center gap-[9px]">
+        <Button variant="outline" size="icon" aria-label="筛选" onClick={()=>setSelected(!selected)}>
+          {selected ? <Check /> : <ListFilter />}
+        </Button>
+        <Button variant="outline" onClick={()=>setSelected(!selected)}>{selected ? "完成" : "选择"}</Button>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <InputGroup className="flex-1">
+          <InputGroupAddon><Search /></InputGroupAddon>
+          <InputGroupInput aria-label="搜索" placeholder="搜索" value={query} onChange={e=>setQuery(e.target.value)} />
+        </InputGroup>
+        <Button variant="outline" size="icon" aria-label="清空" onClick={()=>setQuery("")}><X /></Button>
+      </div>
+    </div>
+  )
+}
+
 export function ButtonSection() {
   return (
     <>
+      <Demo title="玻璃工具栏" hint="按住按钮观察连接，点击切换内容" layout="col">
+        <div className="grid w-full gap-3 sm:grid-cols-2">
+          <GlassToolbar dark={false} />
+          <GlassToolbar dark />
+        </div>
+      </Demo>
       <Demo title="变体" hint="variant">
         <Button>默认</Button>
         <Button variant="secondary">次要</Button>

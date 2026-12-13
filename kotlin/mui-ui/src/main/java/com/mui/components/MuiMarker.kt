@@ -1,5 +1,7 @@
 package com.mui.components
 
+import com.mui.glass.LocalGlassContentMotion
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,10 +45,10 @@ fun MuiMarker(
 ) {
     val palette = LocalMuiPalette.current
     val line = Modifier.height(1.dp).background(palette.border)
-    CompositionLocalProvider(LocalMuiContentColor provides palette.mutedForeground) {
+    CompositionLocalProvider(LocalGlassContentMotion provides true, LocalMuiContentColor provides palette.mutedForeground) {
         when (variant) {
             MarkerVariant.Separator -> Row(
-                modifier = modifier
+                modifier = modifier.chatMotion()
                     .fillMaxWidth()
                     .defaultMinMarkerHeight(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -58,7 +60,7 @@ fun MuiMarker(
                 Box(line.weight(1f))
             }
             MarkerVariant.Border -> Row(
-                modifier = modifier
+                modifier = modifier.chatMotion()
                     .fillMaxWidth()
                     .drawBehind {
                         drawLine(
@@ -77,7 +79,7 @@ fun MuiMarker(
                 Box(Modifier.weight(1f)) { content() }
             }
             MarkerVariant.Default -> Row(
-                modifier = modifier
+                modifier = modifier.chatMotion()
                     .fillMaxWidth()
                     .defaultMinMarkerHeight(),
                 verticalAlignment = Alignment.CenterVertically,

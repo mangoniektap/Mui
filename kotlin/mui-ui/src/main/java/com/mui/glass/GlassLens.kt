@@ -1,6 +1,8 @@
 /** @file Compose 液态玻璃的动画、几何与离屏渲染。 */
 package com.mui.glass
 
+import com.mui.token.MuiTokens as Tokens
+
 import android.graphics.RenderEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
@@ -20,7 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -102,9 +107,9 @@ class GlassInertiaState {
             axis = 0
             return
         }
-        val dt = ((nowNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-        val kf = 1f - exp(-dt / 0.02f)
-        val ks = 1f - exp(-dt / 0.055f)
+        val dt = ((nowNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, Tokens.springMaxStep / 1000f)
+        val kf = 1f - exp(-dt * 1000f / Tokens.inertiaFast)
+        val ks = 1f - exp(-dt * 1000f / Tokens.inertiaSlow)
         fastX += (px - fastX) * kf
         fastY += (py - fastY) * kf
         slowX += (px - slowX) * ks
@@ -114,17 +119,17 @@ class GlassInertiaState {
         // 轴只取横 / 纵，用平滑后的 lag 判，带 25% 滞回
         val ax = abs(lx)
         val ay = abs(ly)
-        if (axis == 0 && ay > ax * 1.25f) axis = 1
-        else if (axis == 1 && ax > ay * 1.25f) axis = 0
+        if (axis == 0 && ay > ax * Tokens.inertiaAxis) axis = 1
+        else if (axis == 1 && ax > ay * Tokens.inertiaAxis) axis = 0
         // 匀速时 lag ≈ v·(τs−τf)，8px 吃满一档；τs−τf 由 60ms 缩到 35ms，
         // 除数同比缩小才保持上一轮定好的灵敏度。
         // 取 |lag|：符号只是运动方向，不是「起步 / 急停」相位；当相位用会让
         // 向左走 ε<0、shader 把放大轴翻到垂直轴 ⇒ 玻璃反而变粗。
         val along = if (axis == 0) lx else ly
-        val target = (abs(along) / 8f).coerceIn(0f, 1f) * 0.05f * motion
+        val target = (abs(along) / Tokens.inertiaDistance).coerceIn(0f, 1f) * Tokens.inertiaStrain * motion
         // target 已两级平滑，只做一阶跟随：二阶弹簧会过冲并拖出慢动作。
         // 20/55/28ms 三条时间常数让起步跟手、回落干脆，不再粘稠
-        strain += (target - strain) * (1f - exp(-dt / 0.028f))
+        strain += (target - strain) * (1f - exp(-dt * 1000f / Tokens.inertiaResponse))
         lastFrameNanos = nowNanos
     }
 
@@ -202,7 +207,9 @@ internal data class GlassOptics(
     val rimLight: Color,
     val rimTop: Float,
     val rimBottom: Float,
-    val stretch: Float,
+    val stretch: Float?,
+    val restTint: Color? = null,
+    val restAlpha: Float = GlassTokens.grayAlpha,
 )
 
 /** 控件专用入口。页面图层先录入背面，再叠上随控件移动的轨道。 */
@@ -221,12 +228,27 @@ internal fun GlassLens(
     lensCompress: Float? = null,
     lensDecay: Float? = null,
     shadow: GlassShadowLevel = GlassShadowLevel.SM,
-    pressChangesSurface: Boolean = false,
+    restBody: GlassBody? = null,
+    jadeColor: Color = Color.White,
     optics: GlassOptics? = null,
     motionPosition: Offset? = null,
     ink: (DrawScope.() -> Unit)? = null,
     backdrop: DrawScope.() -> Unit,
 ) {
+    // 静止且不透明的玉直接绘制，省去常驻的采样、着色器和逐帧刷新。
+    if (restBody == GlassBody.JADE && lens == 0f && shapes.size == 1) {
+        val shape = shapes.single()
+        androidx.compose.foundation.Canvas(modifier) {
+            drawRoundRect(
+                jadeColor,
+                Offset(shape.cx - shape.hw, shape.cy - shape.hh) * density,
+                Size(shape.hw * 2f, shape.hh * 2f) * density,
+                CornerRadius(shape.radius * density),
+            )
+        }
+        return
+    }
+    val targetBody = restBody?.let { if (pressed) GlassBody.TRANSPARENT else it } ?: body
     val glassPalette = com.mui.theme.LocalGlassPalette.current
     val isDark = com.mui.theme.LocalIsDark.current
     val densityScale = LocalDensity.current.density
@@ -248,11 +270,11 @@ internal fun GlassLens(
     }
     // 本体两条独立通道：灰→透明只走 gray 那条 1→0，路径上不经过纯白
     val jade by animateFloatAsState(
-        targetValue = if (body == GlassBody.JADE) 1f else 0f,
+        targetValue = if (targetBody == GlassBody.JADE) 1f else 0f,
         animationSpec = tween(GlassTokens.bodyDurationMs.roundToInt(), easing = EaseOut),
     )
     val gray by animateFloatAsState(
-        targetValue = if (body == GlassBody.GRAY) 1f else 0f,
+        targetValue = if (targetBody == GlassBody.GRAY) 1f else 0f,
         animationSpec = tween(GlassTokens.bodyDurationMs.roundToInt(), easing = EaseOut),
     )
 
@@ -275,7 +297,7 @@ internal fun GlassLens(
             .onGloballyPositioned {
                 val position = it.localToRoot(Offset.Zero)
                 if (motionPosition == null) inertia.position = position / densityScale
-                if (source != null) lensOrigin = position
+                if (source != null) lensOrigin = it.localToScreen(Offset.Zero)
             }
             .drawWithCache {
                 val width = size.width.roundToInt()
@@ -285,9 +307,10 @@ internal fun GlassLens(
                 val dpr = density
                 val pressProgress = (lens ?: press.value).coerceIn(0f, 1f)
                 val pressSwell = GlassTokens.pressSwell * pressProgress
-                val grayOpacity = if (pressChangesSurface) 1f - pressProgress else gray
+                val jadeOpacity = if (restBody == GlassBody.JADE && lens != null) 1f - pressProgress else jade
+                val grayOpacity = if (restBody == GlassBody.GRAY && lens != null) 1f - pressProgress else gray
                 val glassShadow = shadowSpec?.color?.let { color ->
-                    if (pressChangesSurface) color.copy(alpha = color.alpha * pressProgress) else color
+                    if (restBody == GlassBody.GRAY) color.copy(alpha = color.alpha * pressProgress) else color
                 } ?: Color.Transparent
                 val centers = FloatArray(GLASS_SHAPE_MAX * 2) { -1e4f }
                 val halves = FloatArray(GLASS_SHAPE_MAX * 2)
@@ -314,10 +337,12 @@ internal fun GlassLens(
                 shader.setFloatUniform("uChroma", (optics?.chromaDp ?: GlassTokens.lensChromaDp) * dpr)
                 shader.setFloatUniform("uSpan", GlassTokens.lensSpan)
                 shader.setFloatUniform("uDecay", lensDecay ?: GlassTokens.lensDecay)
-                shader.setFloatUniform("uBody", jade)
+                shader.setFloatUniform("uBody", jadeOpacity)
+                shader.setColorUniform("uJadeColor", jadeColor.toArgb())
                 shader.setFloatUniform("uGray", grayOpacity)
-                shader.setColorUniform("uGrayColor", glassPalette.grayColor.toArgb())
-                shader.setFloatUniform("uAlpha", 1f - (1f - GlassTokens.grayAlpha) * grayOpacity)
+                shader.setFloatUniform("uGrayEdgeFade", GlassTokens.grayEdgeFade.coerceIn(0f, 1f))
+                shader.setColorUniform("uGrayColor", (optics?.restTint ?: glassPalette.grayColor).toArgb())
+                shader.setFloatUniform("uAlpha", 1f - (1f - (optics?.restAlpha ?: GlassTokens.grayAlpha)) * grayOpacity)
                 shader.setColorUniform("uBodyColor", glassPalette.bodyColor.toArgb())
                 shader.setFloatUniform("uBodyShade", optics?.bodyShade ?: GlassTokens.bodyShade)
                 shader.setFloatUniform("uBodyPeak", optics?.bodyPeak ?: GlassTokens.bodyPeak)
@@ -348,9 +373,9 @@ internal fun GlassLens(
                         clipRect(right = viewport.width, bottom = viewport.height) {
                             drawContext.size = viewport
                             // 没有采样源时保留透明像素，让实际下层透出，避免主题底色盖住图片。
-                            val pageOrigin = source?.origin
+                            val pageOrigin = source?.screenOrigin
                             val glassOrigin = lensOrigin
-                            if (source != null && pageOrigin != null && glassOrigin != null) {
+                            if (source != null && pageOrigin != null && glassOrigin != null && pageOrigin.isSpecified && glassOrigin.isSpecified) {
                                 val offset = pageOrigin - glassOrigin
                                 translate(offset.x, offset.y) { drawLayer(source.layer) }
                             }

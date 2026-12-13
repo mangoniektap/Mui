@@ -7,6 +7,8 @@ import { toggleVariants } from "@/components/ui/toggle"
 import { SegmentGlass, segmentGlassMargin } from "@/styles/surfaces/segment-glass"
 import { useSegmentGlassMotion } from "@/styles/surfaces/segment-glass-motion"
 import type { GlassOutline } from "@/styles/surfaces/liquid-glass"
+import { glassSlots } from "@/styles/surfaces/glass-content"
+import { useGlassEnvironment } from "@/styles/surfaces/glass-environment"
 import "./toggle-group.css"
 
 /**
@@ -23,11 +25,11 @@ export type ToggleGroupSegmentedItem = {
 /** 段：纯文字（高 32，底座高 = 它 + 2×Root 的 p-0.5） */
 const SEG_TEXT = "h-8 px-4 text-sm"
 /** 段：图标 + 文字（图标 16 + 间距 4 + 文字 14 + 上下 padding 16 = 50） */
-const SEG_STACK = "flex-col gap-1 px-4 py-2 text-[11px] leading-none"
+const SEG_STACK = "min-w-[var(--segment-icon-width)] flex-col gap-1 px-4 py-2 text-[11px] leading-none"
 
 /** 完整对齐时底层文字和图标继承激活色，局部覆盖时由透镜绘制颜色。 */
 const SEG_BASE =
-  "relative z-10 inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap outline-none text-muted-foreground hover:text-foreground data-[covered]:text-inherit data-[covered]:hover:text-inherit focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative z-10 inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap outline-none text-muted-foreground hover:text-foreground data-[covered]:text-inherit data-[covered]:hover:text-inherit focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-[var(--state-disabled)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 /** 只有透镜与段实际对齐时，才给底层的整个段着色。 */
 function updateSegmentCoverage(item: HTMLElement, segment: DOMRect, glass?: DOMRect) {
@@ -42,7 +44,7 @@ function updateSegmentCoverage(item: HTMLElement, segment: DOMRect, glass?: DOMR
 /** 浏览器折射已着色的 DOM 字形，两个网格层沿同一轮廓互补裁剪。 */
 function SegmentInk({ icon, label }: Pick<ToggleGroupSegmentedItem, "icon" | "label">) {
   const className = cn("col-start-1 row-start-1 inline-flex items-center justify-center", icon && "flex-col gap-1")
-  const content = <>{icon}<span>{label}</span></>
+  const content = <>{glassSlots(icon)}{glassSlots(label)}</>
   return (
     <span data-slot="toggle-group-ink" className="pointer-events-none inline-grid">
       <span data-ink="base" className={className}>{content}</span>
@@ -70,7 +72,7 @@ function getInkClipPaths(outline: GlassOutline, rect: DOMRectReadOnly) {
   ].join(" ")
   return {
     inside: `path("${shape}")`,
-    outside: `path(evenodd, "M0 0 H${px(rect.width)} V${px(rect.height)} H0 Z ${shape}")`,
+    outside: `path(evenodd, "M-4 -4 H${px(rect.width + 4)} V${px(rect.height + 4)} H-4 Z ${shape}")`,
   }
 }
 
@@ -144,7 +146,7 @@ function ToggleGroup({
   spacing = 0,
   items,
   activeColor,
-  useBrowserBackdropOnly = false,
+  useBrowserBackdropOnly = !!items,
   stabilizeBackdrop = false,
   style,
   children,
@@ -165,14 +167,15 @@ function ToggleGroup({
   const segmented = props.type === "single"
   const stableGlass = useBrowserBackdropOnly && stabilizeBackdrop
   const rootRef = React.useRef<HTMLDivElement>(null)
+  useGlassEnvironment(rootRef,segmented && useBrowserBackdropOnly ? "segment" : undefined)
   /** 玻璃块（= 段盒子）本身，画布比它四周各外扩 lensMargin */
   const glassRef = React.useRef<HTMLSpanElement>(null)
   /** 外扩量：paintInk 里要用，但它随段高变，用 ref 传进去 */
   const marginRef = React.useRef(0)
   /** 每个段的盒子（相对 Root 的 padding box）：玻璃按它摆位、也按它吸附 */
   const [segs, setSegs] = React.useState<SegBox[]>([])
-  const drag = React.useRef<{ x0: number; baseX: number; w: number; moved: boolean } | null>(null)
-  /** 松手后吸附到的段号：压在 data-state 更新之前，避免玻璃先弹回旧段 */
+  const drag = React.useRef<{ id: number; x0: number; baseX: number; w: number; moved: boolean } | null>(null)
+  /** 按下预览的段号，不改变已提交值。 */
   const [pending, setPending] = React.useState<number | null>(null)
   /** 拖动结束浏览器会补发一次 click，先拦下来（提交那一发自己放行） */
   const swallow = React.useRef(false)
@@ -200,8 +203,6 @@ function ToggleGroup({
         on: el.getAttribute("data-state") === "on",
       }))
       setSegs((prev) => (sameBoxes(prev, next) ? prev : next))
-      // 松手提交已生效（落点那段变 on）→ 收掉 pending，之后位置全交给 data-state
-      setPending((p) => (p !== null && next[p]?.on ? null : p))
     }
     read()
     const mo = new MutationObserver(read)
@@ -239,6 +240,7 @@ function ToggleGroup({
     const root = rootRef.current
     if (!root) return
     if (!outline) {
+      root.removeAttribute("data-direct-ink")
       root.removeAttribute("data-glass-ink-outline")
       return
     }
@@ -256,10 +258,11 @@ function ToggleGroup({
       }
       element.toggleAttribute("data-ink-clipped", intersects)
     }
+    root.toggleAttribute("data-direct-ink", !!outline.directInk)
     root.toggleAttribute("data-glass-ink-outline", true)
   }, [])
   const liveLens = useBrowserBackdropOnly && !stableGlass && !!items
-  const lensMargin = segmentGlassMargin(box?.h ?? 0)
+  const lensMargin = segmentGlassMargin(box?.h ?? 0, liveLens ? box?.w : 0)
   marginRef.current = lensMargin
 
   /**
@@ -275,9 +278,11 @@ function ToggleGroup({
     ) => {
       const root = rootRef.current
       const glass = glassRef.current
-      if (!root || !glass) return
-      const g = glass.getBoundingClientRect()
-      const m = marginRef.current
+      if (!root || !glass) return false
+      let ready = true
+      const direct = liveLens
+      const g = direct ? { left: 0, top: 0 } : glass.getBoundingClientRect()
+      const m = direct ? 0 : marginRef.current
       ctx.save()
       ctx.scale(dpr, dpr)
       const tint = getComputedStyle(root).color
@@ -285,12 +290,14 @@ function ToggleGroup({
         '[data-slot="toggle-group-item"]'
       )) {
         const er = el.getBoundingClientRect()
-        updateSegmentCoverage(el, er, g)
+        if (g instanceof DOMRect) updateSegmentCoverage(el, er, g)
         const cx = er.left - g.left + m + er.width / 2
         const cy = er.top - g.top + m + er.height / 2
-        const svg = el.querySelector<SVGElement>("svg")
+        const svg = el.querySelector<SVGElement>(direct ? '[data-ink="active"] svg' : 'svg')
+        if (direct && !svg && el.querySelector('[data-ink="active"] > :nth-child(2)')) ready = false
         if (svg) {
           const img = iconImage(svg, tint)
+          if (!img) ready = false
           if (img) {
             const sr = svg.getBoundingClientRect()
             ctx.drawImage(
@@ -302,24 +309,29 @@ function ToggleGroup({
             )
           }
         }
-        const label = el.lastElementChild as HTMLElement | null
+        const label = direct
+          ? el.querySelector<HTMLElement>('[data-ink="active"] > :last-child')
+          : el.lastElementChild as HTMLElement | null
         const text = label?.textContent?.trim() || el.textContent?.trim()
         if (!text) continue
         const lr = label?.getBoundingClientRect()
         const ls = getComputedStyle(label ?? el)
+        const scale = direct ? parseFloat(ls.getPropertyValue("--seg-ink-scale")) || 1 : 1
+        ctx.save()
+        ctx.translate(lr && lr.width ? lr.left - g.left + m + lr.width / 2 : cx,
+          lr && lr.height ? lr.top - g.top + m + lr.height / 2 : cy)
+        ctx.scale(scale, scale)
         ctx.font = `${ls.fontStyle} ${ls.fontWeight} ${ls.fontSize} ${ls.fontFamily}`
         ctx.fillStyle = tint
         ctx.textAlign = "center"
         ctx.textBaseline = "middle"
-        ctx.fillText(
-          text,
-          lr && lr.width ? lr.left - g.left + m + lr.width / 2 : cx,
-          lr && lr.height ? lr.top - g.top + m + lr.height / 2 : cy
-        )
+        ctx.fillText(text, 0, 0)
+        ctx.restore()
       }
       ctx.restore()
+      return ready
     },
-    []
+    [liveLens]
   )
 
   const glassMotion = useSegmentGlassMotion({
@@ -336,22 +348,17 @@ function ToggleGroup({
     // 捕获在原按钮上，导航栏随页面换位置时也能收到松手事件和正确的 click。
     el.setPointerCapture(e.pointerId)
     swallow.current = false
-    glassMotion.press()
-    // 按下即锚定：按到的那一段不是当前选中段就立刻切过去，玻璃当场滑到指针下，不等松手。
-    // 程序化 click 要临时放行（否则被下面的 capture 逻辑当成拖动补发吞掉），
-    // 松手后浏览器派发的那次真 click 再拦。
-    if (el.getAttribute("data-state") !== "on") {
-      swallow.current = false
-      el.click()
-      swallow.current = true
-    }
+    glassMotion.press(el.getAttribute("data-state") !== "on")
+    // 仅预览，松手由原生点击或拖动提交一次。
+    const index = segs.findIndex(s => s.x === el.offsetLeft)
+    if (index >= 0) setPending(index)
     // 以按下的段为基准计算目标位置。
-    drag.current = { x0: e.clientX, baseX: el.offsetLeft, w: el.offsetWidth, moved: false }
+    drag.current = { id: e.pointerId, x0: e.clientX, baseX: el.offsetLeft, w: el.offsetWidth, moved: false }
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const d = drag.current
-    if (!d) return
+    if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.x0
     if (!d.moved && Math.abs(dx) <= 3) return
     d.moved = true
@@ -360,7 +367,9 @@ function ToggleGroup({
 
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const d = drag.current
+    if (!d || d.id !== e.pointerId) return
     drag.current = null
+    setPending(null)
     if (!d?.moved) {
       glassMotion.release()
       return
@@ -383,22 +392,22 @@ function ToggleGroup({
       '[data-slot="toggle-group-item"]'
     )[to]
     if (!el) return
-    setPending(to)
     swallow.current = false // 这一发是提交，放行
     el.click()
     swallow.current = true // 后续浏览器补发的 click 继续拦
   }
 
-  function cancelPointer() {
-    if (!drag.current) return
-    swallow.current = false
+  function cancelPointer(e: React.PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== e.pointerId) return
+    swallow.current = true
     drag.current = null
+    setPending(null)
     glassMotion.cancel()
   }
 
   function handleClickCapture(e: React.MouseEvent<HTMLDivElement>) {
     // 拖动结束后浏览器补发的那一次 click：拦掉，不参与选中
-    if (swallow.current) {
+    if (swallow.current && e.detail !== 0) {
       swallow.current = false
       e.stopPropagation()
       e.preventDefault()
@@ -420,7 +429,6 @@ function ToggleGroup({
     <ToggleGroupPrimitive.Root
       ref={rootRef}
       data-slot="toggle-group"
-      data-glass-content={segmented && liveLens ? (items?.some(item => item.icon) ? "icon" : "text") : undefined}
       data-variant={variant}
       data-size={size}
       data-spacing={spacing}
@@ -461,8 +469,8 @@ function ToggleGroup({
               >
                 {useBrowserBackdropOnly ? <SegmentInk icon={item.icon} label={item.label} /> : (
                   <>
-                    {item.icon}
-                    <span>{item.label}</span>
+                    {glassSlots(item.icon)}
+                    {glassSlots(item.label)}
                   </>
                 )}
               </ToggleGroupPrimitive.Item>

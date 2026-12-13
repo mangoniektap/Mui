@@ -1,3 +1,4 @@
+import { chatContent, useChatList, useChatLayout } from "./chat-motion"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
@@ -9,6 +10,8 @@ function BubbleGroup({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="bubble-group"
       className={cn("flex min-w-0 flex-col gap-2", className)}
       {...props}
+      ref={useChatLayout(props.ref)}
+      children={useChatList(props.children)}
     />
   )
 }
@@ -56,6 +59,7 @@ function Bubble({
       data-align={align}
       className={cn(bubbleVariants({ variant }), className)}
       {...props}
+      ref={useChatLayout(props.ref)}
     />
   )
 }
@@ -77,6 +81,7 @@ function BubbleContent({
         className
       )}
       {...props}
+      children={asChild ? props.children : chatContent(props.children)}
     />
   )
 }
@@ -117,6 +122,7 @@ function BubbleReactions({
       data-side={side}
       className={cn(bubbleReactionsVariants({ side, align }), className)}
       {...props}
+      children={chatContent(useChatList(props.children))}
     />
   )
 }

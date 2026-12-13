@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
+import { catalog } from "@/styles/tokens/catalog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
@@ -27,26 +31,85 @@ const SHADOWS = [
   ["shadow-xl", "xl"],
 ] as const;
 
-const GLASS_TOKENS = [
-  ["--glass-jade / --glass-gray", "本体两条通道（各 0..1）：都为 0 = 透明档（竖向的灰层次）；jade = 1 玉白（纯白不透明）；gray = 1 平灰（磨砂感、无折射无色散无边缘高光）。拆两条是为了让「灰 ↔ 透明」不绕经玉白"],
-  ["--glass-gray-color / alpha", "平灰档的灰与不透明度：两套灰对同一条基线双向等距（白天往下、黑夜往上），alpha 越低越透明、底下的字越透"],
-  ["--glass-body-color", "灰本体的颜色：浓度由厚度曲线给，这里只管色相与明度"],
-  ["--glass-body-shade", "最厚处的浓度：0 = 完全透明，越大本体越实"],
-  ["--glass-body-peak", "最厚处的纵向位置：0 = 顶 / 1 = 底（默认偏上）"],
-  ["--glass-body-fade-x", "左右衰减量：沿轮廓法线往里收（带宽 = 斜面），只降一档；上下两端是归零"],
-  ["--glass-rim-top / bottom", "顶 / 底轻微高光的强度：底比顶弱一档"],
-  ["--glass-rim-side", "两侧暗边的强度"],
-  ["--glass-rim-width", "边缘窗口宽度：贴轮廓往里算（CSS 像素）"],
-  ["--glass-body-duration", "换档动画时长：本体实心度与球的位移共用（200ms）"],
-  ["--shadow-glass-xs…xl", "玻璃的影子：五档与 shadow-* 一一对应（drop-shadow 版，无 spread）"],
-  ["--glass-lens-band", "折射与色散共用斜面，固定段宽度为 min(半宽, 半高) × 0.35"],
-  ["--glass-lens-bend", "边缘凸透镜：斜面放大率减 1（0.35），0 = 不折"],
-  ["--glass-lens-compress", "中心凹透镜：m = 1 - 本值（0.35），全域常驻；越大玻璃下的导轨比玻璃外越窄"],
-  ["--glass-lens-chroma", "R 与 B 沿径向错开的总距离（2px）"],
-  ["--glass-lens-span", "固定带宽段的半长 / 半高（0.6）：这段投影到 y 轴 = 导轨高度，之后沿轮廓弧度收到 0；1 = 全程固定"],
-  ["--glass-lens-decay", "斜面归零位置（0.5）：正好在顶 / 底衰减到 0；越大越早归零、离顶底越远，越小顶底仍有残余斜面"],
-  ["--glass-press-swell / duration", "按压外鼓：× 短边（0.3），时长 150ms"],
+const categories: Record<string, string> = {
+  colors: "语义色", shadow: "阴影", typography: "字体", glass: "玻璃", radius: "圆角",
+  type: "排版", space: "间距", size: "尺寸", state: "交互状态", motion: "动效",
+  tension: "水滴张力", spring: "弹簧", inertia: "惯性",
+};
+
+const rows = Object.entries(catalog).map(([key, [group, light, dark]]) => ({
+  name: "--" + key, light, dark,
+  category: categories[group === "system" ? key.split("-")[0] : group] ?? group,
+}));
+
+function TokenCatalog() {
+  const [query, setQuery] = useState("");
+  const filtered = rows.filter(({ name, category, light, dark }) =>
+    [name, category, light, dark].join(" ").toLowerCase().includes(query.trim().toLowerCase())
+  );
+  return (
+    <div className="grid w-full min-w-0 gap-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Input type="search" aria-label="搜索令牌" placeholder="搜索名称、类别或值" value={query}
+            onChange={e => setQuery(e.target.value)} />
+        </div>
+        <output className="text-xs text-muted-foreground tabular-nums">{filtered.length} / {rows.length}</output>
+      </div>
+      <div className="max-h-96 overflow-auto rounded-lg border">
+        <table className="w-full table-fixed text-left text-xs [overflow-wrap:anywhere]">
+          <thead className="sticky top-0 bg-muted text-muted-foreground">
+            <tr><th className="w-2/5 p-3">变量</th><th className="p-3">浅色</th><th className="p-3">深色</th></tr>
+          </thead>
+          <tbody className="divide-y font-mono">
+            {filtered.map(({ name, category, light, dark }) => (
+              <tr key={name} className="hover:bg-accent">
+                <th scope="row" className="p-3 font-normal">
+                  <span className="block font-sans text-muted-foreground">{category}</span>
+                  <span className="select-all">{name}</span>
+                </th>
+                <td className="p-3" colSpan={light === dark ? 2 : 1}>{light}</td>
+                {light !== dark && <td className="p-3">{dark}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!filtered.length && <p className="p-4 text-center text-sm text-muted-foreground">未找到匹配的令牌</p>}
+      </div>
+    </div>
+  );
+}
+
+const controls = [
+  ["glass-lens-compress", "中心收缩", 0.8, 0.01, ""],
+  ["glass-lens-chroma", "边缘色散", 8, 0.1, "px"],
+  ["glass-body-shade", "玻璃浓度", 1, 0.01, ""],
 ] as const;
+
+function GlassPreview() {
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  return (
+    <div className="grid w-full gap-4">
+      <div style={overrides as CSSProperties} data-token-preview="">
+        <GlassStage />
+      </div>
+      <div className="grid items-center gap-5 sm:grid-cols-[repeat(3,1fr)_auto]">
+        {controls.map(([key, label, max, step, unit]) => {
+          const name = "--" + key;
+          const value = overrides[name] ?? catalog[key][1];
+          return (
+            <div key={name} className="grid gap-3 text-xs" role="group" aria-label={label}>
+              <div className="flex justify-between">{label}<output className="font-mono">{value}</output></div>
+              <Slider min={0} max={max} step={step} value={[parseFloat(value)]}
+                onValueChange={([next]) => setOverrides(prev => ({ ...prev, [name]: next + unit }))} />
+            </div>
+          );
+        })}
+        <Button size="sm" variant="outline" onClick={() => setOverrides({})}>重置预览</Button>
+      </div>
+    </div>
+  );
+}
 
 /** 样品不铺底：直接落在 Demo 卡片的白色上，只有间距与对齐。 */
 const BAND = "flex flex-wrap items-end gap-4";
@@ -401,7 +464,7 @@ function GlassStage() {
     glideTo(d.id);
   }
 
-  const swell = tokenNum("--glass-press-swell", 0.15);
+  const swell = tokenNum("--glass-press-swell", parseFloat(catalog["glass-press-swell"][1]));
   const shapes: LensShape[] = PIECES.map((spec) => {
     const { cx, cy } = place(pos[spec.id], spec, size);
     const d = dims(spec, size);
@@ -520,16 +583,16 @@ export default function TokensPage() {
           <p className="text-lg font-semibold">标题二 · 18px semibold</p>
           <p className="text-base font-medium">标题三 · 16px medium</p>
           <p className="text-sm">
-            正文 · 14px regular，用于绝大多数界面文字与说明内容。
+            正文 · {catalog["type-body"][1]} regular，用于绝大多数界面文字与说明内容。
           </p>
           <p className="text-xs text-muted-foreground">
-            辅助文字 · 12px muted-foreground，用于提示与元信息。
+            辅助文字 · {catalog["type-caption"][1]} muted-foreground，用于提示与元信息。
           </p>
-          <p className="font-mono text-xs">const mui = "font-mono 12px";</p>
+          <p className="font-mono text-xs">const mui = "font-mono {catalog["type-caption"][1]}";</p>
         </div>
       </Demo>
 
-      <Demo title="间距" hint="Tailwind 4 基准 4px" layout="col">
+      <Demo title="间距" hint={"间距基准 " + catalog["space-unit"][1]} layout="col">
         <div className="flex items-end gap-3">
           {[1, 2, 3, 4, 6, 8, 12].map((n) => (
             <div key={n} className="flex flex-col items-center gap-1">
@@ -565,25 +628,13 @@ export default function TokensPage() {
         hint="liquidglass 专属 · 真透镜：折射 / 色散 / 惯性"
         layout="col"
       >
-        <GlassStage />
+        <GlassPreview />
         <p className="text-xs text-muted-foreground">
-          三块样品走 GlassLens：WebGL 逐像素对圆角矩形求 SDF，折射与色散都是折出来的。
-          拖动只做跟手与松手惯性，块件本身不变形（界面件，不是液滴）；
-          唯一的手感反馈是按住按钮时向外鼓。
+          拖动玻璃观察折射与色散，按住按钮查看外鼓。参数调整只影响上方样品。
         </p>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {GLASS_TOKENS.map(([token, desc]) => (
-            <div
-              key={token}
-              className="flex items-baseline gap-2 font-mono text-[11px]"
-            >
-              <span className="text-foreground">{token}</span>
-              <span className="ml-auto truncate text-[10px] font-sans text-muted-foreground/70">
-                {desc}
-              </span>
-            </div>
-          ))}
-        </div>
+      </Demo>
+      <Demo title="全局令牌目录" hint="仅展示跨组件共享值，明暗相同时合并显示" layout="col">
+        <TokenCatalog />
       </Demo>
     </>
   );

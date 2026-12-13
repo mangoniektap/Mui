@@ -1,3 +1,4 @@
+import { chatContent, useChatList, useChatLayout } from "./chat-motion"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
@@ -41,6 +42,7 @@ function Attachment({
       data-orientation={orientation}
       className={cn(attachmentVariants({ size, orientation }), className)}
       {...props}
+      ref={useChatLayout(props.ref)}
     />
   )
 }
@@ -104,6 +106,7 @@ function AttachmentTitle({
         className
       )}
       {...props}
+      children={chatContent(props.children)}
     />
   )
 }
@@ -121,6 +124,7 @@ function AttachmentDescription({
         className
       )}
       {...props}
+      children={chatContent(props.children)}
     />
   )
 }
@@ -187,6 +191,8 @@ function AttachmentGroup({ className, ...props }: React.ComponentProps<"div">) {
         className
       )}
       {...props}
+      ref={useChatLayout(props.ref)}
+      children={useChatList(props.children)}
     />
   )
 }

@@ -1,0 +1,11 @@
+[data-slot="switch-thumb"] {
+  --motion-switch: cubic-bezier(0.22, 0.8, 0.22, 1);
+  --switch-inset: 1.5px;
+  --switch-grow: 0.14;
+  --switch-band: 0.48;
+  --switch-bend: 0.24;
+  --switch-decay: 0.35;
+  --switch-compress: 0.22;
+  --switch-chroma: 0.3px;
+  --switch-shade: 0.09;
+}

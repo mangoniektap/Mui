@@ -1,6 +1,13 @@
 package com.mui.components
 
+import com.mui.presets.ChatPreset
+import com.mui.token.MuiTokens as Tokens
+
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.exp
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -85,6 +93,7 @@ fun MuiMessageScroller(
     var initialized by remember(state, reverseLayout) { mutableStateOf(false) }
     var following by remember(state, reverseLayout) { mutableStateOf(true) }
     var lastAnchor by remember(state, reverseLayout) { mutableStateOf<Int?>(null) }
+    val followMotion = remember(state, reverseLayout) { ChatFollowMotion() }
     var programmatic by remember(state) { mutableStateOf(false) }
 
     LaunchedEffect(state, reverseLayout) {
@@ -94,7 +103,7 @@ fun MuiMessageScroller(
         }.collect { (endReached, scrolling) ->
             if (!programmatic) {
                 if (endReached) following = true
-                else if (scrolling) following = false
+                else if (scrolling) { following = false; followMotion.speed = 0f }
             }
         }
     }
@@ -111,7 +120,11 @@ fun MuiMessageScroller(
         if (target != null) {
             programmatic = true
             try {
-                state.scrollToItem(target)
+                when {
+                    !initialized -> state.scrollToItem(target)
+                    !reverseLayout && anchor == null && target == latestIndex -> followMotion.toEnd(state)
+                    else -> state.animateScrollToItem(target)
+                }
                 following = target == latestIndex
                 initialized = true
             } finally {
@@ -126,7 +139,7 @@ fun MuiMessageScroller(
             reverseLayout = reverseLayout,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(itemSpacing),
-            content = content,
+            content = { content(ChatListScope(this)) },
         )
         AnimatedVisibility(
             visible = showScrollButton && initialized && !atEnd,
@@ -163,5 +176,63 @@ fun MuiMessageScroller(
                 }
             }
         }
+    }
+}
+
+/** 对带稳定 key 的消息启用位移动画和离场淡出，保留原有 LazyListScope 接口。 */
+private class ChatListScope(private val list: LazyListScope) : LazyListScope by list {
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+        if (key == null) return list.item(key, contentType, content)
+        list.item(key, contentType) {
+            val scope = this
+            MessageItem { content(scope) }
+        }
+    }
+
+    override fun items(
+        count: Int, key: ((Int) -> Any)?, contentType: (Int) -> Any?,
+        itemContent: @Composable LazyItemScope.(Int) -> Unit,
+    ) {
+        if (key == null) return list.items(count, key, contentType, itemContent)
+        list.items(count, key, contentType) { index ->
+            val scope = this
+            MessageItem { itemContent(scope, index) }
+        }
+    }
+}
+
+@Composable
+private fun LazyItemScope.MessageItem(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalChatRowMotion provides true) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.animateItem(fadeInSpec = tween(ChatPreset.motionChatRow), placementSpec = tween(ChatPreset.motionChatRow), fadeOutSpec = tween(Tokens.motionExit)),
+        ) { content() }
+    }
+}
+
+/** 与 Web 共用 15/s 的临界阻尼。以可见行估算剩余距离，末行出现后使用实际边界。 */
+private class ChatFollowMotion {
+    var speed = 0f
+    suspend fun toEnd(state: LazyListState) {
+        state.scroll {
+            var lastTime = withFrameNanos { it }
+            while (state.canScrollForward) {
+                val now = withFrameNanos { it }
+                val dt = (now - lastTime) / 1_000_000_000f
+                lastTime = now
+                val layout = state.layoutInfo
+                val rows = layout.visibleItemsInfo
+                val last = rows.lastOrNull() ?: break
+                val missing = (layout.totalItemsCount - last.index - 1).coerceAtLeast(0)
+                val mean = (last.offset + last.size - rows.first().offset + layout.mainAxisItemSpacing).toFloat() / rows.size
+                val gap = (last.offset + last.size + layout.afterContentPadding - layout.viewportEndOffset + missing * mean).coerceAtLeast(0f)
+                val decay = exp(-ChatPreset.motionChatFollow * dt)
+                val drift = (ChatPreset.motionChatFollow * gap - speed) * dt
+                speed = ((speed + ChatPreset.motionChatFollow * drift) * decay).coerceAtLeast(0f)
+                val step = gap - (gap + drift).coerceAtLeast(0f) * decay
+                if (scrollBy(if (gap < 1f) 1f else step.coerceAtLeast(.1f)) <= 0f) break
+            }
+        }
+        speed = 0f
     }
 }

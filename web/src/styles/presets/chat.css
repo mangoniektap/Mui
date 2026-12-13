@@ -1,0 +1,11 @@
+:where([data-slot="message"], [data-slot="bubble"], [data-slot="marker"],
+  [data-slot="attachment"], [data-slot="message-scroller-item"], [data-slot="bubble-reactions"],
+  [data-slot="message-header"], [data-slot="message-footer"], [data-slot="message-avatar"],
+  [data-slot="attachment-actions"]) {
+  --motion-chat-enter: 300ms;
+  --motion-chat-row: 320ms;
+  --motion-chat-step: 42ms;
+  --motion-chat-delay-max: 120ms;
+  --motion-chat-follow: 15;
+  --motion-chat-rise: 3px;
+}

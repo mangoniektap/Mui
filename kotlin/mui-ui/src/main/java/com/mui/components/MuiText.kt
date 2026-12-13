@@ -14,6 +14,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import com.mui.token.MuiTypography
+import com.mui.glass.GlassContent
+import com.mui.glass.LocalGlassContentMotion
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 
@@ -75,13 +77,16 @@ fun MuiText(
             textDecoration = textDecoration,
         ),
     )
-    BasicText(
-        text = text,
-        modifier = modifier,
-        style = if (style.lineHeight != TextUnit.Unspecified && style.lineHeightStyle == null) {
-            style.copy(lineHeightStyle = MuiLineHeightStyle)
-        } else style,
-        maxLines = maxLines,
-        overflow = overflow,
-    )
+    val render: @Composable (String) -> Unit = { value ->
+        BasicText(
+            text = value,
+            modifier = modifier,
+            style = if (style.lineHeight != TextUnit.Unspecified && style.lineHeightStyle == null) {
+                style.copy(lineHeightStyle = MuiLineHeightStyle)
+            } else style,
+            maxLines = maxLines,
+            overflow = overflow,
+        )
+    }
+    if (LocalGlassContentMotion.current) GlassContent(text,render) else render(text)
 }

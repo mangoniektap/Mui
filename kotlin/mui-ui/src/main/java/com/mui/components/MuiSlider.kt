@@ -1,5 +1,8 @@
 package com.mui.components
 
+import com.mui.presets.SliderPreset
+import com.mui.token.MuiTokens as Tokens
+
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -46,11 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.mui.glass.GlassBody
-import com.mui.glass.GlassLens
-import com.mui.glass.glassCanvasPx
-import com.mui.glass.GlassShadowLevel
-import com.mui.glass.LensShape
+import com.mui.glass.SliderGlass
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
@@ -59,12 +58,8 @@ import kotlin.math.round
 import kotlin.math.roundToInt
 
 /** 拇指件尺寸（dp）：胶囊，宽 > 高、圆角 = 半高 */
-private const val THUMB_W = 24f
-private const val THUMB_H = 16f
-
-/** 透镜画布比拇指件外扩的边距：容纳按压外鼓 */
-/** 画布外扩：外鼓 0.3×短边 + 惯性应变放大都要装得下 */
-private const val LENS_MARGIN = 10f
+private const val THUMB_W = SliderPreset.sliderWidth
+private const val THUMB_H = SliderPreset.sliderHeight
 
 /**
  * 滑杆：轨道 h-2 胶囊（bg-muted）+ 已填充段（bg-primary）+ 玻璃拇指件。
@@ -144,7 +139,7 @@ fun MuiSlider(
         else Modifier.fillMaxWidth().height(thumbHeight)
     Box(
         modifier.then(dimensions)
-            .alpha(if (disabled) 0.5f else 1f)
+            .alpha(if (disabled) Tokens.stateDisabled else 1f)
             .onSizeChanged { rootSize = it }
             .drawBehind {
                 drawSliderTrack(Offset.Zero, size, trackThickness.toPx(), vertical,
@@ -200,8 +195,6 @@ fun MuiSlider(
                 val d = density.density
                 val left = (center.x - THUMB_W * d / 2f).roundToInt()
                 val top = (center.y - THUMB_H * d / 2f).roundToInt()
-                val margin = (LENS_MARGIN * d).roundToInt()
-                val origin = Offset((left - margin).toFloat(), (top - margin).toFloat())
                 val interaction = rememberMuiInteractionSource()
                 val shape = RoundedCornerShape(50)
                 val enabled = !disabled && span > 0.0
@@ -237,32 +230,10 @@ fun MuiSlider(
                         .focusable(enabled, interaction),
                     contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft,
                 ) {
-                    val pressed = pressedIndex == index
-                    GlassLens(
-                        samplePage = true,
-                        modifier = Modifier.glassCanvasPx(
-                            widthPx = (THUMB_W * d).roundToInt() + margin * 2,
-                            heightPx = (THUMB_H * d).roundToInt() + margin * 2,
-                            offsetXPx = -margin,
-                            offsetYPx = -margin,
-                        ),
-                        shapes = listOf(
-                            LensShape(
-                                cx = (center.x - origin.x) / d,
-                                cy = (center.y - origin.y) / d,
-                                hw = THUMB_W / 2f,
-                                hh = THUMB_H / 2f,
-                                radius = THUMB_H / 2f,
-                                swell = 1f,
-                            ),
-                        ),
-                        live = true,
-                        motion = 5,
-                        body = if (pressed) GlassBody.TRANSPARENT else GlassBody.JADE,
-                        pressed = pressed,
-                        lensBand = 0.3f,
-                        lensCompress = 0.20f,
-                    ) {
+                    SliderGlass(
+                        center, Offset(left.toFloat(), top.toFloat()), Size(THUMB_W, THUMB_H),
+                        pressed = enabled && pressedIndex == index,
+                    ) { origin ->
                         drawSliderTrack(
                             -origin, Size(rootSize.width.toFloat(), rootSize.height.toFloat()),
                             trackThickness.toPx(), vertical, physicalStart, physicalEnd, palette.muted, palette.primary,

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Check, Search, icons, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 const ALL = (Object.entries(icons) as [string, LucideIcon][])
   .map(([name, Icon]) => ({ name, Icon }))
@@ -36,18 +36,17 @@ export default function IconsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+        <InputGroup className="w-full max-w-xs">
+          <InputGroupAddon><Search /></InputGroupAddon>
+          <InputGroupInput
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
               setLimit(PAGE_SIZE);
             }}
             placeholder="搜索图标名，如 arrow…"
-            className="pl-9"
           />
-        </div>
+        </InputGroup>
         <span className="text-xs text-muted-foreground">
           {filtered.length} / {ALL.length} 个图标 · 点击复制 JSX
         </span>

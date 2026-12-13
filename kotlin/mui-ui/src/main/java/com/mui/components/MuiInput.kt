@@ -1,7 +1,5 @@
 package com.mui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,28 +20,28 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mui.theme.LocalIsDark
+import com.mui.glass.InputGlassCapsule
+import com.mui.glass.InputGlass
+import com.mui.glass.LocalInputColors
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
-import com.mui.token.MuiRadius
-import com.mui.theme.muiElevation
-import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
+import com.mui.token.MuiRadius
 
 /**
- * 输入框：classical 表面（边框 --input / 底透明 / 暗色 bg-input/30 / xs 阴影）、
- * h-9 rounded-md px-3、聚焦 3dp 环、placeholder = muted-foreground。
+ * 输入框：液态玻璃底座，按压放大，编辑期间保持微亮。
+ * 单行高 36dp，胶囊两端各留 12dp，提示文字使用 muted-foreground。
  *
  * @param value 受控文本
  * @param onValueChange 文本变化回调
  * @param enabled 可用性（false = 半透明不可输入）
- * @param invalid 校验失败态：边框与聚焦环转 destructive
+ * @param invalid 校验失败态：边框转 destructive
  * @param placeholder 占位文本（null = 无）
  * @param visualTransformation 文本变换（密码等，默认原样）
  * @param singleLine 是否单行（默认 true）
  * @param keyboardOptions 键盘类型/输入法动作（数字键盘等；web 侧对应 inputMode / type）
  * @param interactionSource 交互源
- * @param decorationBoxSuffix 输入区右侧附加内容槽位（图标等，紧跟文本）
+ * @param content 输入区右侧附加内容槽位（图标等，紧跟文本）
  */
 @Composable
 fun MuiInput(
@@ -60,58 +58,48 @@ fun MuiInput(
     content: @Composable () -> Unit = {},
 ) {
     val palette = LocalMuiPalette.current
-    val isDark = LocalIsDark.current
-    val shape = RoundedCornerShape(MuiRadius.md)
+    val shape = if (singleLine) InputGlassCapsule else RoundedCornerShape(MuiRadius.md)
     val isInvalid = invalid || LocalMuiFormFieldInvalid.current
     val submit = LocalMuiFormSubmit.current
-    val inputStyle = muiInputTextStyle(palette.foreground)
-    val borderColor = if (isInvalid) palette.destructive else palette.input
-    val controlBackground = if (isDark) {
-        palette.input.copy(alpha = palette.input.alpha * 0.30f)
-    } else {
-        androidx.compose.ui.graphics.Color.Transparent
-    }
 
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .alpha(if (enabled) 1f else 0.5f)
-            .background(controlBackground, shape)
-            .border(1.dp, borderColor, shape)
-            .muiElevation("xs", shape)
-            .muiFocusRing(interactionSource, shape, isInvalid)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = singleLine,
-            keyboardOptions = keyboardOptions,
-            keyboardActions = if (submit == null) KeyboardActions.Default else KeyboardActions(onDone = { submit() }),
-            textStyle = inputStyle,
-            cursorBrush = SolidColor(palette.primary),
-            visualTransformation = visualTransformation,
-            interactionSource = interactionSource,
-            decorationBox = { inner ->
-                CompositionLocalProvider(
-                    LocalMuiContentColor provides palette.mutedForeground,
-                    LocalMuiTextStyle provides inputStyle,
-                ) {
-                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (value.isEmpty() && placeholder != null) {
-                                MuiText(text = placeholder, color = palette.mutedForeground)
+    InputGlass(modifier.height(36.dp).alpha(if (enabled) 1f else 0.5f), interactionSource, enabled, isInvalid, shape = shape) {
+        val colors = LocalInputColors.current
+        val inputStyle = muiInputTextStyle(colors?.ink ?: palette.foreground)
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                singleLine = singleLine,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = if (submit == null) KeyboardActions.Default else KeyboardActions(onDone = { submit() }),
+                textStyle = inputStyle,
+                cursorBrush = SolidColor(colors?.accent ?: palette.primary),
+                visualTransformation = visualTransformation,
+                interactionSource = interactionSource,
+                decorationBox = { inner ->
+                    CompositionLocalProvider(
+                        LocalMuiContentColor provides (colors?.muted ?: palette.mutedForeground),
+                        LocalMuiTextStyle provides inputStyle,
+                    ) {
+                        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (value.isEmpty() && placeholder != null) {
+                                    MuiText(text = placeholder, color = colors?.muted ?: palette.mutedForeground)
+                                }
+                                inner()
                             }
-                            inner()
+                            if (value.isNotEmpty()) content()
                         }
-                        if (value.isNotEmpty()) content()
                     }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
 

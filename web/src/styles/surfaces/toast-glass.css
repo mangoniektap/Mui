@@ -1,0 +1,7 @@
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has(> .mui-input-glass) {
+  --mui-glass-alpha: var(--toast-alpha);
+  isolation: isolate;
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: blur(4px) saturate(115%);
+}

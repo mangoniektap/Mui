@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { tokens as T } from "../tokens/system.ts";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
+import { glassMaterial } from "./glass-material";
 import { cn } from "@/lib/utils";
 import { useBackdropGlass } from "@/styles/surfaces/backdrop-glass";
 
@@ -63,7 +65,8 @@ precision mediump float;
 varying vec2 vPos;
 uniform sampler2D uTex;
 uniform sampler2D uInk; // 内容层（文字 / 图标，透明底）：只折射，不参与凹透镜缩小
-uniform float uHasInk; // 0 = 调用方没给 ink，别采这张纹理
+uniform vec3 uInkBase;
+uniform float uHasInk; // 0 无图文，1 画布底座上的图文，2 浏览器底座上的独立图文
 uniform vec2 uRes;
 
 // ── 每块玻璃（设备像素）──
@@ -82,6 +85,7 @@ uniform float uCompress; // --glass-lens-compress 中心凹透镜压缩率（常
 uniform float uChroma; // --glass-lens-chroma   R/B 采样间距（像素，非倍率）
 uniform float uSpan; // --glass-lens-span    斜面固定带宽段的半长 / 半高
 uniform float uDecay; // --glass-lens-decay   斜面归零位置：0.5 = 顶/底，越大越早归零
+uniform vec3 uJadeColor;
 uniform float uBody; // 玉白权重 0..1（本体档位 0→1 段）
 uniform float uGray; // 平灰权重 0..1（本体档位 1→2 段）：满灰时把全部光学关掉
 uniform vec3 uGrayColor; // --glass-gray-color 平灰档的灰（亮/暗两套对基线等距）
@@ -165,7 +169,9 @@ void main() {
     float bevel = mn * uBendBand; // 斜面宽度
     vec2 n = sdfNormal(vv, vec2(bw, bh), br); // 轮廓外法线
 
-    if (liveOptics) {
+    vec2 inkOffset = vec2(0.0);
+    vec2 inkSpread = vec2(0.0);
+    if (liveOptics || uHasInk > 1.5) {
       // 变形后按屏幕中的真实曲面法线逆向追迹，避免把背景沿形变轴整体缩放。
       vec2 screenNormal = normalize(n * uInverseStretch[i]);
       float side = smoothstep(0.05, 0.85, abs(screenNormal.x));
@@ -187,16 +193,22 @@ void main() {
         float t = clamp(1.0 - depth / band, 0.0, 1.0);
         float arc = t * t * t * (1.0 - 0.5 * t);
         float fan = smoothstep(0.08, 0.74, abs(screenNormal.x));
-        float dispersion = wavelength * uChroma * 0.28 * smoothstep(0.0, 1.0, t);
-        float shift = band * arc * min(0.99, 0.6 + uBend) + dispersion;
-        rayOffset = railOffset * (1.0 - fan * smoothstep(0.0, 1.0, t))
-          - screenNormal * mix(bendDistance + wavelength * spread, shift, fan);
+        float shift = band * arc * min(0.99, 0.6 + uBend);
+        spread = mix(spread, uChroma * 0.28 * smoothstep(0.0, 1.0, t), fan);
+        railOffset *= 1.0 - fan * smoothstep(0.0, 1.0, t);
+        rayOffset = railOffset
+          - screenNormal * mix(bendDistance, shift, fan) - screenNormal * wavelength * spread;
         diffusion = max(diffusion, 0.85 * fan * smoothstep(0.05, 0.95, t));
       }
-      vec2 encoded = clamp(vec2(0.5) + rayOffset / uDisplacementScale, 0.0, 1.0);
-      // R/G 是位移向量，B 记录贴着同一轮廓的扩散蒙版。
-      gl_FragColor = vec4(encoded, diffusion, 1.0) * cov;
-      return;
+      if (!liveOptics) {
+        // 复用背景的弧面法线与色散，图文不参与轨道的垂直压缩。
+        inkOffset = rayOffset - railOffset;
+        inkSpread = screenNormal * spread;
+      } else {
+        vec2 encoded = clamp(vec2(0.5) + rayOffset / uDisplacementScale, 0.0, 1.0);
+        gl_FragColor = vec4(encoded, diffusion, 1.0) * cov;
+        return;
+      }
     }
 
     // 固定位移图记下完整的玻璃光学，浏览器按当前档位缩放位移。
@@ -275,6 +287,7 @@ void main() {
     // 背景轨道仍由 q = vv/mc - n*shift 压缩采样，两层互不干扰。
     // 色散必须两层都做：文字是最高对比的边缘，彩边主要靠它显形；
     // 只给背景层分通道的话，字搬到 uInk 后色散就整块看不见了。
+    vec4 directContent = vec4(0.0);
     if (uHasInk > 0.5) {
       vec2 qInk = vv - n * shift;
       vec2 inkR = qInk + n * (o * 0.5);
@@ -285,6 +298,11 @@ void main() {
       // 三个通道各自完整合成：R/B 必须用**自己错位位置**的 ink 覆盖度。
       // 三通道共用中心 alpha 的话，错位造成的覆盖差异会被统一裁掉，色散就没了；
       // 而且 uInk 透明底 RGB=0、青绿字 R≈0，只换 RGB 不换 alpha 也看不出差别。
+      if (uHasInk > 1.5) {
+        qInk = v + inkOffset * opt;
+        inkR = qInk + inkSpread * opt;
+        inkB = qInk - inkSpread * opt;
+      }
       vec4 inkR4 = texture2D(uInk, (uCenter[i] + inkR) / uRes);
       vec4 inkG4 = texture2D(uInk, (uCenter[i] + qInk) / uRes);
       vec4 inkB4 = texture2D(uInk, (uCenter[i] + inkB) / uRes);
@@ -292,6 +310,13 @@ void main() {
       sc.g = mix(sc.g, inkG4.g, inkG4.a);
       sc.b = mix(sc.b, inkB4.b, inkB4.a);
       opacity = mix(opacity, vec3(1.0), vec3(inkR4.a, inkG4.a, inkB4.a));
+      if (uHasInk > 1.5) {
+        float coverage = max(opacity.r, max(opacity.g, opacity.b));
+        // 图文在磨砂层上方独立合成，切换期间不会随磨砂层透明度闪灭。
+        directContent = vec4(sc + (vec3(coverage) - opacity) * uInkBase, coverage);
+        sc = vec3(0.0);
+        opacity = vec3(0.0);
+      }
     }
 
     // ③ 本体：透明档不是空的，是一层灰，浓度由"厚度"给——
@@ -312,7 +337,9 @@ void main() {
     float sideIn = clamp(1.0 - depth / max(bevel, 0.001), 0.0, 1.0);
     sideIn *= sideIn;
     thick *= 1.0 - uBodyFadeX * sideIn * abs(n.x);
-    float tint = uBodyShade * thick * opt;
+    // 中央透光，厚度着色集中在弧面，避免整块出现横向灰带。
+    float bevelWeight = 1.0 - smoothstep(0.0, max(bevel, 0.001), depth);
+    float tint = uBodyShade * thick * (0.16 + 0.84 * bevelWeight) * opt;
     sc = mix(sc, uBodyColor, tint);
     opacity = mix(opacity, vec3(1.0), tint);
 
@@ -320,9 +347,11 @@ void main() {
     //    方向权重用外法线分：直边上整条铺开，圆角处上下与左右自然过渡。
     float rim = 1.0 - smoothstep(0.0, max(uRimWidth, 0.5) * uDpr, depth);
     rim *= rim;
-    float nUp = max(-n.y, 0.0); // 朝上 = 顶边
-    float nDn = max(n.y, 0.0); // 朝下 = 底边
-    float nSide = abs(n.x); // 朝左右 = 两侧
+    // 左上方入射光与右下方反光沿轮廓法线连续变化。
+    float incidence = dot(n, vec2(-0.6, -0.8));
+    float nUp = pow(max(incidence, 0.0), 2.0);
+    float nDn = pow(max(-incidence, 0.0), 2.0);
+    float nSide = 0.45 * abs(n.x) * (1.0 - abs(incidence));
     float topLight = clamp(rim * nUp * uRimTop * opt, 0.0, 1.0);
     float bottomLight = clamp(rim * nDn * uRimBottom * opt, 0.0, 1.0);
     float sideShade = clamp(rim * nSide * uRimSide * opt, 0.0, 1.0);
@@ -331,14 +360,18 @@ void main() {
     sc = mix(sc, uRimDark, sideShade);
     opacity = 1.0 - (1.0 - opacity) * (1.0 - topLight) * (1.0 - bottomLight) * (1.0 - sideShade);
 
-    // ⑤ 玉白档：整块纯白不透明，盖掉本体与边缘。
-    sc = mix(sc, vec3(1.0), uBody);
+    // ⑤ 玉档：使用不透明的主题前景色，默认纯白，盖掉本体与边缘。
+    sc = mix(sc, uJadeColor, uBody);
 
     // ⑥ 平灰档：以轮廓深度控制雾度，保留边缘的层次，中央让出页面背景。
     float grayTint = uGray * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));
     sc = mix(sc, uGrayColor, grayTint);
     opacity = 1.0 - (1.0 - opacity) * (1.0 - uBody) * (1.0 - grayTint);
 
+    if (uHasInk > 1.5) {
+      sc = directContent.rgb + sc * uAlpha * (1.0 - directContent.a);
+      opacity = vec3(directContent.a) + opacity * uAlpha * (1.0 - directContent.a);
+    }
     col = mix(col, sc, cov);
     // uClear：不画任何线、也不手调颜色。这一圈玻璃有多实，由凸透镜真实算出的
     // 采样位移 shift（放大率 m 换算的像素偏移）决定；sc 仍是页面底色，不会发灰。
@@ -356,7 +389,7 @@ void main() {
     return;
   }
   if (uBrowserBackdrop > 0.5) {
-    gl_FragColor = vec4(col * uAlpha, a * uAlpha);
+    gl_FragColor = vec4(col, a) * (uHasInk > 1.5 ? 1.0 : uAlpha);
     return;
   }
 
@@ -405,6 +438,7 @@ export type GlassOutline = {
   bottom: number;
   radiusX: number;
   radiusY: number;
+  directInk?: boolean;
 };
 
 type LensGeometry = {
@@ -547,27 +581,11 @@ type GlassBackdrop =
       /** 直接取样浏览器合成画面，避免半透明背景上的字形被再次合成。 */
       browserBackdrop: true;
       backdrop?: never;
-      ink?: never;
+      /** 透镜内独立采样图文，背景仍由浏览器合成。 */
+      ink?: (ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number) => boolean;
     };
 
-export function GlassLens({
-  shapes,
-  backdrop,
-  browserBackdrop = false,
-  stabilizeBackdrop = false,
-  className,
-  live = false,
-  fillOutside = false,
-  motion = 0,
-  motionReference,
-  body = "transparent",
-  pressed = false,
-  lens: lensProp,
-  shadow = "sm",
-  fallback,
-  ink,
-  onOutlineChange,
-}: GlassBackdrop & {
+type GlassLensProps = GlassBackdrop & {
   /** 最多 SHAPE_MAX 块，按数组顺序叠（后面的盖前面） */
   shapes: LensShape[];
   /** 与 WebGL 共用当前帧第一块玻璃的轮廓。 */
@@ -619,10 +637,53 @@ export function GlassLens({
   shadow?: GlassShadow;
   /** 无 WebGL 时的替代内容；不给则铺一层平色（不冒充玻璃） */
   fallback?: ReactNode;
-}) {
+};
+
+type PressMaterial = {
+  restBody: "jade" | "gray";
+  /** 手势已有连续进度时直接同步，否则由引擎执行换档动画。 */
+  bodyProgress?: number | string;
+  jadeColor?: "currentColor";
+};
+
+export function GlassLens(props: GlassLensProps & (PressMaterial | { restBody?: undefined })) {
+  if (!props.restBody) return <RenderGlassLens {...props} />;
+  const { restBody, bodyProgress, jadeColor, ...lens } = props;
+  const materialStyle = glassMaterial(restBody, !!props.pressed, bodyProgress, jadeColor);
+  // 完全不透明的静止玉无需背景取样或独占 WebGL 上下文。
+  if (restBody === "jade" && bodyProgress === 0 && props.shapes.length === 1) {
+    const {cx, cy, hw, hh, radius} = props.shapes[0];
+    return <div className={cn("relative", props.className)} style={materialStyle}>
+      <div className="absolute" style={{left: cx - hw, top: cy - hh, width: hw * 2, height: hh * 2,
+        borderRadius: radius, backgroundColor: jadeColor ?? "white"}} />
+    </div>;
+  }
+  return <RenderGlassLens {...lens} materialStyle={materialStyle} />;
+}
+
+function RenderGlassLens({
+  materialStyle,
+  shapes,
+  backdrop,
+  browserBackdrop = false,
+  stabilizeBackdrop = false,
+  className,
+  live = false,
+  fillOutside = false,
+  motion = 0,
+  motionReference,
+  body = "transparent",
+  pressed = false,
+  lens: lensProp,
+  shadow = "sm",
+  fallback,
+  ink,
+  onOutlineChange,
+}: GlassLensProps & { materialStyle?: CSSProperties }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [noWebgl, setNoWebgl] = useState(false);
   const usesPaintedBackdrop = backdrop !== undefined;
+  const usesInk = ink !== undefined;
   const stableBackdrop = stabilizeBackdrop && browserBackdrop && !usesPaintedBackdrop;
   const diffuseBackdrop = browserBackdrop && !usesPaintedBackdrop && !stableBackdrop;
   const page = useBackdropGlass<LensGeometry>(browserBackdrop && !noWebgl, diffuseBackdrop);
@@ -746,9 +807,9 @@ export function GlassLens({
     }
     const u: Record<string, WebGLUniformLocation | null> = {};
     for (const n of [
-      "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
+      "uTex", "uInk", "uHasInk", "uInkBase", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
       "uBendBand", "uArcSpread", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
-      "uBody", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
+      "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
       "uGray", "uGrayColor", "uGrayEdgeFade",
       "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
       "uDpr", "uFill", "uAlpha", "uClear",
@@ -770,7 +831,7 @@ export function GlassLens({
       g.w = w;
       g.h = h;
       g.dpr = dpr;
-      if (usesPaintedBackdrop) {
+      if (usesPaintedBackdrop || usesInk) {
         const off = document.createElement("canvas");
         off.width = w;
         off.height = h;
@@ -799,7 +860,7 @@ export function GlassLens({
       gl.deleteTexture(inkTex);
       gl.deleteProgram(prog);
     };
-  }, [usesPaintedBackdrop]);
+  }, [usesPaintedBackdrop, usesInk]);
 
   // live 由下方 rAF 统一重绘，避免提交 React 更新时重复上传同一帧纹理。
   useEffect(() => {
@@ -876,7 +937,7 @@ export function GlassLens({
       } else if (stableBackdrop) {
         // 直接跟随横向速度，微小位移进入死区，减速时单调收圆。
         const elapsed = (now - im.t) / 1000;
-        const dt = Math.min(Math.max(elapsed, 0.001), 0.05);
+        const dt = Math.min(Math.max(elapsed, 0.001), T.springMaxStep / 1000);
         const speed = elapsed > 0 && elapsed <= 0.1 ? Math.abs(px - im.previousX) / dt : 0;
         const t = Math.min(1, Math.max(0, (speed - 30) / 920));
         const target = Math.min(0.075, mo * 0.025) * t * t * (3 - 2 * t);
@@ -886,9 +947,9 @@ export function GlassLens({
         im.axis = 0;
         im.t = now;
       } else {
-        const dt = Math.min(Math.max((now - im.t) / 1000, 0.001), 0.05);
-        const kf = 1 - Math.exp(-dt / 0.02);
-        const ks = 1 - Math.exp(-dt / 0.055);
+        const dt = Math.min(Math.max((now - im.t) / 1000, 0.001), T.springMaxStep / 1000);
+        const kf = 1 - Math.exp(-dt * 1000 / T.inertiaFast);
+        const ks = 1 - Math.exp(-dt * 1000 / T.inertiaSlow);
         im.fx += (px - im.fx) * kf;
         im.fy += (py - im.fy) * kf;
         im.sx += (px - im.sx) * ks;
@@ -898,19 +959,19 @@ export function GlassLens({
         // 轴只取横 / 纵，用平滑后的 lag 判，带 25% 滞回（不会在阈值附近横跳）
         const ax = Math.abs(lx);
         const ay = Math.abs(ly);
-        if (im.axis === 0 && ay > ax * 1.25) im.axis = 1;
-        else if (im.axis === 1 && ax > ay * 1.25) im.axis = 0;
+        if (im.axis === 0 && ay > ax * T.inertiaAxis) im.axis = 1;
+        else if (im.axis === 1 && ax > ay * T.inertiaAxis) im.axis = 0;
         // 匀速时 lag ≈ v·(τs−τf)，8px 吃满一档；τs−τf 由 60ms 缩到 35ms，
         // 除数同比缩小才保持上一轮定好的灵敏度。
         // 取 |lag|：符号只是运动方向，不是「起步 / 急停」相位。当相位用会让
         // 向左走 ε<0、shader 把放大轴翻到垂直轴 ⇒ 玻璃反而变粗。方向只用于
         // 选轴（上面已用 abs 比主分量），形变强度必须与方向无关。
         const along = im.axis === 0 ? lx : ly;
-        const target = Math.min(1, Math.abs(along) / 8) * 0.05 * mo;
+        const target = Math.min(1, Math.abs(along) / T.inertiaDistance) * T.inertiaStrain * mo;
         // target 已由 fast/slow 两级指数平滑，这里只做一阶跟随：二阶弹簧会过冲
         // 并拖出慢动作；一阶输出恒在 target 包络内。20/55/28ms 三条时间常数
         // 让起步跟手、回落干脆，不再有粘稠的拖尾。
-        im.strain += (target - im.strain) * (1 - Math.exp(-dt / 0.028));
+        im.strain += (target - im.strain) * (1 - Math.exp(-dt * 1000 / T.inertiaResponse));
         im.t = now;
       }
       im.previousX = px;
@@ -964,16 +1025,30 @@ export function GlassLens({
     }
     // 背面重画：live（跟着球/状态变，每帧一次）或脏了（换主题 / 换令牌）
     const t = texRef.current;
-    if (backdrop && t?.ctx && (latest.current.live || dirty.current)) {
-      backdrop(t.ctx, w, h, dpr);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(
-        gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.off
-      );
+    let directInk = liveBackdrop && !!latest.current.ink && !!bounds?.width && !!bounds.height &&
+      !!t?.inkCtx && num("--glass-gray") < .999 && !gl.isContextLost();
+    if ((backdrop || directInk) && t?.ctx && (latest.current.live || dirty.current)) {
+      if (backdrop) {
+        backdrop(t.ctx, w, h, dpr);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(
+          gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.off
+        );
+      }
       if (t.inkCtx) {
         t.inkCtx.clearRect(0, 0, t.inkOff.width, t.inkOff.height);
-        latest.current.ink?.(t.inkCtx, t.inkOff.width, t.inkOff.height, dpr);
+        t.inkCtx.save();
+        if (directInk && bounds) {
+          // 将视口位置反算到透镜画布，抵消按压缩放和拖动拉伸。
+          t.inkCtx.scale(w / bounds.width, h / bounds.height);
+          t.inkCtx.translate(-bounds.left, -bounds.top);
+          // 图标解码完成前继续使用原始图文层。
+          directInk = latest.current.ink?.(t.inkCtx, w, h, 1) === true;
+        } else {
+          latest.current.ink?.(t.inkCtx, w, h, dpr);
+        }
+        t.inkCtx.restore();
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, inkTex);
         gl.texImage2D(
@@ -990,7 +1065,8 @@ export function GlassLens({
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, inkTex);
     gl.uniform1i(u.uInk, 1);
-    gl.uniform1f(u.uHasInk, latest.current.ink ? 1 : 0);
+    gl.uniform1f(u.uHasInk, directInk ? 2 : backdrop && latest.current.ink ? 1 : 0);
+    if (directInk) gl.uniform3fv(u.uInkBase, color("--mui-glass-tint", "white"));
     gl.uniform2f(u.uRes, w, h);
     uploadGeometry(geometry);
     const bendBand = num("--glass-lens-band", 0.35);
@@ -1012,6 +1088,10 @@ export function GlassLens({
     const jade = Math.min(1, Math.max(0, num("--glass-jade", 0)));
     const gray = Math.min(1, Math.max(0, num("--glass-gray", 0)));
     gl.uniform1f(u.uBody, jade);
+    if (jade > 0) {
+      gl.uniform3fv(u.uJadeColor, cs.getPropertyValue("--glass-jade-color").trim() === "currentColor"
+        ? color("color", "white") : color("--glass-jade-color", "white"));
+    }
     gl.uniform1f(u.uGray, gray);
     gl.uniform3fv(u.uGrayColor, color("--glass-gray-color", "oklch(0.82 0 0)"));
     gl.uniform1f(u.uGrayEdgeFade, Math.min(1, Math.max(0, num("--glass-gray-edge-fade"))));
@@ -1096,6 +1176,7 @@ export function GlassLens({
         top: centerY - halfHeight,
         right: centerX + halfWidth,
         bottom: centerY + halfHeight,
+        directInk,
         radiusX: radius * scaleX,
         radiusY: radius * scaleY,
       });
@@ -1114,7 +1195,7 @@ export function GlassLens({
   // 没有 WebGL：只留一层极淡的前景色把形状标出来，不冒充折射
   if (noWebgl) {
     return (
-      <div className={cn("relative", bodyClass, className)}>
+      <div className={cn("relative", bodyClass, className)} style={materialStyle}>
         {fallback ??
           shapes.map((s, i) => (
             <div
@@ -1142,7 +1223,7 @@ export function GlassLens({
   }
 
   return (
-    <div className={cn("relative", bodyClass, className)}>
+    <div className={cn("relative", bodyClass, className)} style={materialStyle}>
       {/* 影子交给 CSS 的 drop-shadow：它跟着画布的 alpha 走，
           所以玻璃是什么形状（圆角 / 胶囊 / 圆 / 几块叠着）影子就是什么形状 */}
       {page.layer}

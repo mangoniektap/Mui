@@ -1,5 +1,9 @@
 package com.mui.components
 
+import com.mui.token.MuiTokens as Tokens
+
+import com.mui.glass.LocalGlassContentMotion
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,11 +92,11 @@ fun MuiAttachment(
     val shape = RoundedCornerShape(radius)
 
     fun frac(c: Color, f: Float) = c.copy(alpha = c.alpha * f)
-    val borderColor = if (state == AttachmentState.Error) frac(palette.destructive, 0.30f) else palette.border
-    val background = when {
+    val borderColor = chatColor(if (state == AttachmentState.Error) frac(palette.destructive, 0.30f) else palette.border)
+    val background = chatColor(when {
         hovered && onClick != null -> frac(palette.muted, 0.50f)
         else -> palette.card
-    }
+    })
 
     val borderModifier = if (state == AttachmentState.Idle) {
         Modifier.drawBehind {
@@ -123,13 +127,14 @@ fun MuiAttachment(
     }
 
     CompositionLocalProvider(
+        LocalGlassContentMotion provides true,
         LocalMuiAttachmentSize provides size,
         LocalMuiAttachmentState provides state,
         LocalMuiAttachmentOrientation provides orientation,
         LocalMuiContentColor provides palette.cardForeground,
     ) {
         androidx.compose.foundation.layout.Box(
-            modifier = modifier
+            modifier = modifier.chatMotion()
                 .then(layoutModifier)
                 .then(borderModifier)
                 .then(
@@ -210,9 +215,9 @@ fun MuiAttachmentMedia(
         Box(
             modifier = modifier
                 .then(mediaModifier)
-                .alpha(imageAlpha)
+                .alpha(androidx.compose.animation.core.animateFloatAsState(imageAlpha, androidx.compose.animation.core.tween(Tokens.motionColor), label = "attachmentAlpha").value)
                 .background(
-                    if (isError) frac(palette.destructive, 0.10f) else palette.muted,
+                    chatColor(if (isError) frac(palette.destructive, 0.10f) else palette.muted),
                     shape,
                 )
                 .clip(shape),
@@ -280,7 +285,7 @@ fun MuiAttachmentDescription(
     MuiText(
         text = text,
         modifier = modifier.fillMaxWidth(),
-        color = if (state == AttachmentState.Error) frac(palette.destructive, 0.80f) else palette.mutedForeground,
+        color = chatColor(if (state == AttachmentState.Error) frac(palette.destructive, 0.80f) else palette.mutedForeground),
         fontSize = 12.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

@@ -1,41 +1,47 @@
 @echo off
-chcp 936 >nul
+setlocal
 title Mui UI Library
-cd /d "%~dp0"
-cd web
+cd /d "%~dp0web" || goto PROJECT_ERROR
+if not exist "package.json" goto PROJECT_ERROR
 
-where node >nul 2>nul
-if errorlevel 1 goto NONODE
+where node.exe >nul 2>nul || goto NONODE
+where npm.cmd >nul 2>nul || goto NONODE
+if exist "node_modules\.bin\vite.cmd" goto START
 
-if not exist "node_modules" goto INSTALL
-goto START
-
-:INSTALL
-echo.
-echo [Mui] First run, installing dependencies. Please wait...
-call npm install --no-audit --no-fund
-if errorlevel 1 goto FAIL
+echo [Mui] Installing dependencies. Please wait...
+call npm.cmd install --no-audit --no-fund
+if errorlevel 1 goto INSTALL_ERROR
 
 :START
-echo.
-echo [Mui] Dev server: http://localhost:5173
+rem Windows can reserve entire port ranges. Vite only retries EADDRINUSE.
+set "MUI_PORT="
+for /f %%P in ('node.exe -e "const net=require('net'); const ports=[5173,6197,0]; function probe(){const s=net.createServer(); s.once('error',()=>{if(ports.length)probe()}); s.listen(ports.shift(),'127.0.0.1',()=>{console.log(s.address().port);s.close()})} probe()"') do set "MUI_PORT=%%P"
+if not defined MUI_PORT goto PORT_ERROR
+
 echo [Mui] Keep this window open. Close it to stop the server.
-echo.
-call npm run dev -- --open
-goto END
+call npm.cmd run dev -- --host 127.0.0.1 --port %MUI_PORT% --open
+if errorlevel 1 goto SERVER_ERROR
+exit /b 0
+
+:PROJECT_ERROR
+echo [ERROR] Cannot find the web project next to start.bat.
+goto FAIL
 
 :NONODE
-echo.
-echo [ERROR] Node.js not found in PATH.
-echo Install Node.js 22 or newer from https://nodejs.org
-echo.
-pause
-goto END
+echo [ERROR] Node.js or npm missing from PATH. Install the current Node.js LTS from https://nodejs.org
+goto FAIL
+
+:INSTALL_ERROR
+echo [ERROR] Dependency installation failed. See the npm output above.
+goto FAIL
+
+:PORT_ERROR
+echo [ERROR] Cannot bind a local TCP port on 127.0.0.1.
+goto FAIL
+
+:SERVER_ERROR
+echo [ERROR] Mui dev server failed. See the error above.
 
 :FAIL
-echo.
-echo [ERROR] npm install failed. Check network and try again.
-echo.
 pause
-
-:END
+exit /b 1

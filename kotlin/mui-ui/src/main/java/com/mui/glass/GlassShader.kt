@@ -84,8 +84,10 @@ uniform float uCompress;
 uniform float uChroma;
 uniform float uSpan;
 uniform float uDecay;
+layout(color) uniform float4 uJadeColor;
 uniform float uBody;
 uniform float uGray;
+uniform float uGrayEdgeFade;
 layout(color) uniform float4 uGrayColor;
 layout(color) uniform float4 uBodyColor;
 uniform float uBodyShade;
@@ -270,15 +272,19 @@ half4 main(float2 p) {
             float sideIn = clamp(1.0 - depth / max(bevel, 0.001), 0.0, 1.0);
             sideIn = sideIn * sideIn;
             thick = thick * (1.0 - uBodyFadeX * sideIn * abs(n.x));
-            float tint = uBodyShade * thick * opt;
+            // 中央透光，厚度着色集中在弧面，避免整块出现横向灰带。
+            float bevelWeight = 1.0 - smoothstep(0.0, max(bevel, 0.001), depth);
+            float tint = uBodyShade * thick * (0.16 + 0.84 * bevelWeight) * opt;
             sc = mix(sc, uBodyColor.rgb, tint);
             opacity = mix(opacity, float3(1.0), tint);
 
             float rim = 1.0 - smoothstep(0.0, max(uRimWidth, 0.5) * uDpr, depth);
             rim = rim * rim;
-            float nUp = max(-n.y, 0.0);
-            float nDn = max(n.y, 0.0);
-            float nSide = abs(n.x);
+            // 左上方入射光与右下方反光沿轮廓法线连续变化。
+            float incidence = dot(n, float2(-0.6, -0.8));
+            float nUp = pow(max(incidence, 0.0), 2.0);
+            float nDn = pow(max(-incidence, 0.0), 2.0);
+            float nSide = 0.45 * abs(n.x) * (1.0 - abs(incidence));
             float topLight = clamp(rim * nUp * uRimTop * opt, 0.0, 1.0);
             float bottomLight = clamp(rim * nDn * uRimBottom * opt, 0.0, 1.0);
             float sideShade = clamp(rim * nSide * uRimSide * opt, 0.0, 1.0);
@@ -286,21 +292,18 @@ half4 main(float2 p) {
             sc = mix(sc, uRimLight.rgb, bottomLight);
             sc = mix(sc, uRimDark.rgb, sideShade);
 
-            if (uArcSpread > 0.0) {
+            if (uArcSpread > 0.0 && uHasInk > 0.0) {
                 float edge = depth / uDpr;
-                // 分段预设的上下椭圆高光与内缘亮线随玻璃轮廓拉伸，保留中央透光区域。
-                float2 unit = vv / max(float2(bw, bh) - uDpr, float2(0.001));
-                float top = 0.95 * max(0.0, 1.0 - length((unit + float2(0.0, 1.0)) / float2(0.92, 0.24)));
-                float bottom = 0.85 * max(0.0, 1.0 - length((unit - float2(0.0, 1.0)) / float2(0.84, 0.20)));
-                float inset = smoothstep(0.5, 1.25, edge) * (1.0 - smoothstep(1.25, 3.5, edge));
-                float gleam = max(max(top, bottom), inset * (0.38 + 0.45 * abs(n.y))) * opt;
+                float inset = smoothstep(0.25, 0.8, edge) * (1.0 - smoothstep(0.8, 2.2, edge));
+                float gleam = inset * (0.42 * nUp + 0.24 * nDn) * opt;
                 sc = mix(sc, float3(1.0), gleam);
                 opacity = mix(opacity, float3(1.0), gleam);
             }
-            sc = mix(sc, float3(1.0), uBody);
-            sc = mix(sc, uGrayColor.rgb, uGray);
+            sc = mix(sc, uJadeColor.rgb, uBody);
+            float grayTint = uGray * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));
+            sc = mix(sc, uGrayColor.rgb, grayTint);
             opacity = 1.0 - (1.0 - opacity) * (1.0 - topLight) * (1.0 - bottomLight) * (1.0 - sideShade)
-                * (1.0 - uBody) * (1.0 - uGray);
+                * (1.0 - uBody) * (1.0 - grayTint);
 
             float coverage = max(opacity.r, max(opacity.g, opacity.b));
             col = mix(col, float4(min(sc, float3(coverage)), coverage), cov);

@@ -1,0 +1,35 @@
+[data-slot="toggle-group"], .segment-glass-track {
+  --segment-expand: 120ms;
+  --segment-release: 230ms;
+  --segment-glide: 300ms;
+  --segment-tap-limit: 200ms;
+  --segment-settle-delay: 220ms;
+  --segment-settle-time: 200ms;
+  --segment-squeeze: 0.09;
+  --segment-baseline: 108px;
+  --segment-icon-width: 74px;
+  --segment-grow: 0.05;
+  --segment-scale-x: 1.24;
+  --segment-scale-y: 1.39;
+  --segment-compress: 0.18;
+  --segment-decay: 0.7;
+  --segment-rim-light: oklch(0.45 0 0);
+  --segment-rim-top: 0.40;
+  --segment-rim-bottom: 0.38;
+  --segment-track-light: 0.12;
+  --segment-track-light-dark: 0.07;
+  --segment-border-alpha: 0.13;
+  --segment-border-press: 0.05;
+  --segment-ink-start: 0.12;
+  --segment-ink-range: 0.26;
+  --segment-arc: 0.68;
+  --segment-band: 0.19;
+  --segment-bend: 0.39;
+  --segment-chroma: 3.8px;
+  --segment-shade: 0.085;
+  --segment-peak: 0.13;
+  --segment-alpha: 0.42;
+  --segment-blur: 4px;
+  --segment-gray: 0.14;
+  --segment-gray-dark: 0.105;
+}

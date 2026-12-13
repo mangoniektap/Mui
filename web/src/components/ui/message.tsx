@@ -1,3 +1,4 @@
+import { chatContent, useChatList, useChatLayout } from "./chat-motion"
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
@@ -7,6 +8,8 @@ function MessageGroup({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="message-group"
       className={cn("flex min-w-0 flex-col gap-2", className)}
       {...props}
+      ref={useChatLayout(props.ref)}
+      children={useChatList(props.children)}
     />
   )
 }
@@ -25,6 +28,7 @@ function Message({
         className
       )}
       {...props}
+      ref={useChatLayout(props.ref)}
     />
   )
 }
@@ -51,6 +55,7 @@ function MessageContent({ className, ...props }: React.ComponentProps<"div">) {
         className
       )}
       {...props}
+      ref={useChatLayout(props.ref)}
     />
   )
 }
@@ -64,6 +69,7 @@ function MessageHeader({ className, ...props }: React.ComponentProps<"div">) {
         className
       )}
       {...props}
+      children={chatContent(props.children)}
     />
   )
 }
@@ -77,6 +83,7 @@ function MessageFooter({ className, ...props }: React.ComponentProps<"div">) {
         className
       )}
       {...props}
+      children={chatContent(props.children)}
     />
   )
 }

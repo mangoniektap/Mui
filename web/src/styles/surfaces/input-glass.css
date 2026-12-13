@@ -1,0 +1,102 @@
+.mui-input-glass {
+  --input-press: 0;
+  --input-focus: 0;
+  --input-veil: color-mix(in srgb, var(--mui-glass-tint,var(--popover)) calc(var(--mui-glass-alpha,.59) * 100%), transparent);
+  --glass-lens-compress: var(--input-compress);
+  --glass-body-shade: var(--input-shade);
+  --glass-lens-band: var(--input-band);
+  --glass-lens-arc-spread: var(--input-arc);
+  --glass-lens-chroma: var(--input-chroma);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(
+    calc(1 + (var(--input-grow-x, 1) - 1) * var(--input-press)),
+    calc(1 + (var(--input-grow-y, 1) - 1) * var(--input-press))
+  );
+
+}
+[data-glass-dark] > .mui-input-glass { --glass-body-shade: var(--input-shade-dark) }
+[data-glass-dark] > .mui-input-glass::after {
+  border-color: rgb(255 255 255 / .11);
+  background: linear-gradient(rgb(255 255 255 / calc(.01 + .015 * var(--input-focus) + .035 * var(--input-press))) 0 100%), var(--input-veil);
+}
+.mui-input-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--mui-glass-ink,var(--foreground)) 15%, transparent);
+  background: linear-gradient(rgb(255 255 255 / calc(0.025 + var(--state-focus-lift) * var(--input-focus) + var(--state-press-lift) * var(--input-press))) 0 100%),
+    var(--input-veil);
+  transition: background-color 100ms;
+}
+:is(:focus-within, [data-state="open"], :has([aria-expanded="true"], [data-active="true"])) > .mui-input-glass:not([data-panel]) {
+  --input-focus: 1;
+}
+:is([aria-invalid="true"], :has([aria-invalid="true"])) > .mui-input-glass:not([data-panel])::after {
+  border-color: var(--destructive);
+}
+
+[data-input-glass-field]:has(:disabled) > .mui-input-glass {
+  opacity: 0.5;
+}
+
+[data-mui-glass="input"], [data-mui-glass="input"] :is(input,textarea) {
+  color: var(--mui-glass-ink, var(--foreground));
+  caret-color: var(--mui-glass-accent,var(--primary));
+}
+[data-mui-glass="input"] [data-slot="input-group-addon"] {
+  color: var(--mui-glass-ink,var(--foreground));
+}
+[data-mui-glass="input"] :is(input,textarea)::placeholder {
+  color: var(--mui-glass-subtle,var(--muted-foreground));
+}
+
+/* 选项面板保持清晰，选中行与触发器只显示一份文字。 */
+[data-slot="select-trigger"][data-state="open"][data-glass-covered] {
+  opacity: 0;
+}
+[data-slot="select-content"] {
+  --select-ink: var(--mui-glass-ink, var(--popover-foreground));
+  --select-fill: var(--mui-glass-tint, var(--popover));
+  color: var(--select-ink);
+}
+[data-slot="select-label"], [data-slot="select-trigger"] > svg {
+  color: var(--mui-glass-subtle, var(--muted-foreground));
+}
+[data-slot="select-item"]:focus {
+  color: var(--select-ink);
+  background-color: color-mix(in srgb, var(--select-ink) 9%, transparent);
+}
+[data-slot="select-item"] svg:not([class*="text-"]) { color: inherit }
+[data-slot="select-separator"] {
+  background-color: color-mix(in srgb, var(--select-ink) 12%, transparent);
+}
+.mui-select-glass-panel {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(175deg,#ffffff12,transparent 40%),
+    color-mix(in srgb, var(--select-fill) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(125%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--select-ink) 10%, transparent),
+    inset 0 1px 1px #ffffff59, inset 0 -1px 1px #ffffff26;
+}
+[data-slot="select-trigger"]:is(:disabled, [data-placeholder]),
+[data-slot="select-trigger"]:disabled svg {
+  color: var(--mui-glass-subtle, var(--muted-foreground));
+}
+[data-slot="select-trigger"]:disabled svg { opacity: .78 }
+[data-slot="select-trigger"]:disabled > .mui-input-glass::after {
+  border-color: color-mix(in srgb, var(--mui-glass-ink,var(--foreground)) 10%,transparent);
+}
+[data-slot="select-item"][data-disabled] {
+  color: color-mix(in srgb, var(--select-ink) 48%, var(--select-fill));
+  background: transparent;
+}

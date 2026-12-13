@@ -1,8 +1,6 @@
 package com.mui.components
 
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -19,14 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,7 +30,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -52,13 +45,19 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.mui.glass.LocalInputColors
+import com.mui.glass.selectGlassHighlight
+import com.mui.glass.selectGlassReveal
+import com.mui.glass.mixGlass
+import com.mui.glass.InputGlassCapsule
+import com.mui.glass.InputGlass
+import com.mui.glass.InputGlassSurface
 import com.mui.icon.MuiIcons
-import com.mui.theme.LocalIsDark
 import com.mui.theme.LocalMuiPalette
-import com.mui.token.MuiRadius
 import com.mui.theme.muiElevation
-import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
+import com.mui.token.MuiRadius
+import kotlin.math.roundToInt
 
 /** 一个选项：值 / 文字 / 分组标题（变化时插入一行组标签）/ 禁用 */
 data class SelectOption(
@@ -68,12 +67,12 @@ data class SelectOption(
     val label: String,
     /** 分组标题（null = 不分组；相邻同名组只显示一次标题行） */
     val group: String? = null,
-    /** 禁用：不可选、半透明 */
+    /** 禁用：不可选、弱化前景色 */
     val disabled: Boolean = false,
 )
 
 /**
- * 下拉选择：classical 触发表面（h-9/h-8 描边）+ 浮层列表（bg-popover + md 阴影），
+ * 下拉选择：液态玻璃触发表面（h-9/h-8 描边）+ 浮层列表（bg-popover + md 阴影），
  * 选中项右侧画 ✓；键盘导航未移植。
  *
  * @param options 选项清单
@@ -85,7 +84,7 @@ data class SelectOption(
  * @param expanded 展开状态受控（null = 内部自持）
  * @param onExpandedChange 展开/收起回调
  * @param invalid 校验失败态：触发器转 destructive
- * @param disabled 禁用：半透明且不可展开
+ * @param disabled 禁用：使用弱化的前景色且不可展开
  * @param interactionSource 触发器交互源
  */
 @Composable
@@ -104,13 +103,12 @@ fun MuiSelect(
     interactionSource: MutableInteractionSource = rememberMuiInteractionSource(),
 ) {
     val palette = LocalMuiPalette.current
-    val isDark = LocalIsDark.current
     var innerValue by remember { mutableStateOf(defaultValue) }
     var innerOpen by remember { mutableStateOf(false) }
 
     val selectedValue = value ?: innerValue
-    val isOpen = expanded ?: innerOpen
-    val shape = RoundedCornerShape(MuiRadius.md)
+    val isOpen = !disabled && (expanded ?: innerOpen)
+    val shape = InputGlassCapsule
 
     fun setOpen(next: Boolean) {
         if (expanded == null) innerOpen = next
@@ -128,79 +126,70 @@ fun MuiSelect(
     val h = if (triggerSize == SelectTriggerSize.Sm) 32.dp else 36.dp
     val triggerShape = LocalMuiButtonGroupShape.current ?: shape
     val isInvalid = invalid || LocalMuiFormFieldInvalid.current
-    val borderColor = if (isInvalid) palette.destructive else palette.input
-    var triggerHeightPx by remember { mutableStateOf(0) }
     var triggerWidthPx by remember { mutableStateOf(0) }
     /** 触发器在窗口里的矩形（px）：item-aligned 定位与上下反转都按它算 */
     var triggerWinRect by remember { mutableStateOf(IntRect.Zero) }
 
     Box(modifier = modifier) {
         // 触发器
-        Box(
+        InputGlass(
             Modifier
-                .alpha(if (disabled) 0.5f else 1f)
                 .height(h)
+                .alpha(if (isOpen) 0f else 1f)
                 .onSizeChanged {
-                    triggerHeightPx = it.height
                     triggerWidthPx = it.width
                 }
-                .onGloballyPositioned { triggerWinRect = it.boundsInWindow().toLegacyIntRect() }
-                .muiFocusRing(interactionSource, triggerShape, isInvalid)
-                .clip(triggerShape)
-                .background(
-                    if (isDark) {
-                        palette.input.copy(alpha = palette.input.alpha * 0.30f)
-                    } else {
-                        androidx.compose.ui.graphics.Color.Transparent
-                    },
-                    triggerShape,
-                )
-                .border(1.dp, borderColor, triggerShape)
-                .muiElevation("xs", triggerShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    enabled = !disabled,
-                ) { setOpen(!isOpen) }
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.CenterStart,
+                .onGloballyPositioned { triggerWinRect = it.boundsInWindow().toLegacyIntRect() },
+            interactionSource, !disabled, isInvalid, expanded = isOpen, shape = triggerShape,
         ) {
-            // web：`flex w-fit items-center justify-between gap-2` —— 触发器宽度跟着内容走。
-            // 这里**不能**给 fillMaxWidth：Row 一旦撑满，外层的 max 约束（调用点的 widthIn）
-            // 就成了触发器宽度，下拉框会横向占满整行。
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Box(
+                Modifier
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = !disabled,
+                    ) { setOpen(!isOpen) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                val label = current?.label ?: placeholder
-                MuiText(
-                    text = label ?: "—",
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (current == null && placeholder != null) palette.mutedForeground else palette.foreground,
-                )
-                // 下箭头：lucide ChevronDown（size-4 opacity-50），与 web 同一张图
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(MuiIcons.ChevronDown),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                        palette.mutedForeground.copy(alpha = 0.5f),
-                    ),
-                )
+                // web：`flex w-fit items-center justify-between gap-2` —— 触发器宽度跟着内容走。
+                // 这里**不能**给 fillMaxWidth：Row 一旦撑满，外层的 max 约束（调用点的 widthIn）
+                // 就成了触发器宽度，下拉框会横向占满整行。
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val label = current?.label ?: placeholder
+                    val colors = LocalInputColors.current
+                    MuiText(
+                        text = label ?: "—",
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (disabled || current == null) colors?.muted ?: palette.mutedForeground
+                            else colors?.ink ?: palette.foreground,
+                    )
+                    // 下箭头：lucide ChevronDown（size-4 opacity-50），与 web 同一张图
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(MuiIcons.ChevronDown),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                            (colors?.muted ?: palette.mutedForeground).copy(alpha = if (disabled) .78f else .5f),
+                        ),
+                    )
+                }
             }
         }
 
-        if (isOpen) {
-            // 浮层：bg-popover + border + md 阴影 + rounded-md。
-            // 定位 = web 的 Radix `position="item-aligned" align="center"`：把「已选项中心」
-            // 对齐到触发器中心，剩余项排在它上下；下方放不下就翻到上方；两边都不够则贴边 + 截断滚动。
-            val popupShape = RoundedCornerShape(MuiRadius.md)
+        if (isOpen && triggerWidthPx > 0) {
+            val popupShape = RoundedCornerShape(14.dp)
             val density = LocalDensity.current
             val view = LocalView.current
             val winH = view.rootView.height
+            val insets = view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars() or
+                android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
 
             // 等高行（与 web select-item 的 py-1.5 + text-sm/lineHeight-20 等价）：
             // 固定行高后，选中项在浮层内的中心偏移可精确累加，item-aligned 才算得准。
@@ -217,112 +206,110 @@ fun MuiSelect(
                 else if (o.group == null) { lastGroup = null }
                 rows.add(RowKind(false, o))
             }
-            val selectedIndex = rows.indexOfFirst { it.option?.value == selectedValue }
-            val selectedCenterPx = with(density) {
-                var acc = (padHDp.dp.toPx())
-                for (i in 0 until selectedIndex.coerceAtLeast(0)) {
-                    acc += (if (rows[i].group) groupHDp else itemHDp).dp.toPx()
-                }
-                if (selectedIndex >= 0) acc + itemHDp.dp.toPx() / 2f else acc
+            val selectedIndex = rows.indexOfFirst { it.option != null && it.option.value == selectedValue }
+                .takeIf { it >= 0 } ?: rows.indexOfFirst { it.option?.disabled == false }.coerceAtLeast(0)
+            // 与 Column 一样逐项取整，避免长列表累积像素误差。
+            val paddingPx = with(density) { padHDp.dp.roundToPx() }
+            val heights = rows.map { with(density) { (if (it.group) groupHDp else itemHDp).dp.roundToPx() } }
+            val rowTops = heights.runningFold(0, Int::plus)
+            val selectedCenter = paddingPx + rowTops[selectedIndex] +
+                (heights.getOrNull(selectedIndex) ?: 0) / 2f
+            val margin = with(density) { 10.dp.roundToPx() }
+            val topLimit = margin + (insets?.top ?: 0)
+            val bottomLimit = winH - margin - (insets?.bottom ?: 0)
+            val centerY = triggerWinRect.top + triggerWinRect.height / 2f
+            // 从锚定行向两端加入整行，避免首次打开在视口边缘露出半行文字。
+            val minHeight = with(density) { 36.dp.roundToPx() }
+            val limit = minOf(with(density) { 320.dp.roundToPx() }, bottomLimit - topLimit)
+            var first = selectedIndex
+            var end = minOf(selectedIndex + 1, rows.size)
+            fun fits(start: Int, stop: Int) = rowTops[stop] - rowTops[start] + 2 * paddingPx <= limit
+            while (true) {
+                val above = first > 0 && selectedCenter - rowTops[first - 1] <= centerY - topLimit &&
+                    fits(first - 1, end)
+                val below = end < rows.size && rowTops[end + 1] + 2 * paddingPx - selectedCenter <= bottomLimit - centerY &&
+                    fits(first, end + 1)
+                if (!above && !below) break
+                if (above && (!below || selectedIndex - first < end - selectedIndex)) first-- else end++
             }
-
-            // 可用高度：下方 / 上方各自能容纳多少（扣 gap），取大者作为浮层 max；都不够则取较小者贴边。
-            val gapPx = with(density) { 4.dp.toPx() }
-            val belowAvail = (winH.toFloat() - triggerWinRect.bottom - gapPx).coerceAtLeast(0f)
-            val aboveAvail = (triggerWinRect.top.toFloat() - gapPx).coerceAtLeast(0f)
-            val maxHpx = maxOf(belowAvail, aboveAvail).coerceAtMost(with(density) { 320.dp.toPx() })
-
-            val scrollState = rememberScrollState()
-            // 滚动只负责「内容超过视口时把选中项带进视口中央」。
-            // 内容不超视口时不动（滚动=0），对齐完全交给 provider 的 idealTop——
-            // 这样选中项物理位置 = popupTop + S == triggerCenter，与 Radix item-aligned 一致。
-            LaunchedEffect(isOpen, selectedValue, maxHpx) {
-                if (!isOpen) return@LaunchedEffect
-                // 视口/最大滚动量在首帧才就绪，等一帧再算。
-                withFrameNanos {}
-                val maxV = scrollState.maxValue
-                if (maxV <= 0) return@LaunchedEffect
-                val target = (selectedCenterPx - maxHpx / 2f)
-                    .coerceIn(0f, maxV.toFloat())
-                    .roundToInt()
-                scrollState.animateScrollTo(target)
-            }
+            val initialScroll = rowTops[first]
+            val maxHpx = maxOf(minHeight, rowTops[end] - initialScroll + 2 * paddingPx)
+            val scrollState = remember(initialScroll) { ScrollState(initialScroll) }
+            val visibleCenter = selectedCenter - initialScroll
 
             Popup(
-                popupPositionProvider = SelectItemAlignedPosition(
-                    density = density,
-                    triggerRect = triggerWinRect,
-                    selectedCenterPx = selectedCenterPx,
-                    maxHpx = maxHpx,
-                    gapPx = gapPx,
-                    winH = winH,
-                ),
+                popupPositionProvider = SelectItemAlignedPosition(triggerWinRect, visibleCenter, topLimit, bottomLimit),
                 onDismissRequest = { setOpen(false) },
                 properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
             ) {
                 val minW = with(density) { maxOf(128.dp, triggerWidthPx.toDp()) }
-                Column(
-                    Modifier
+                InputGlassSurface(
+                    selectGlassReveal(visibleCenter)
                         .width(IntrinsicSize.Max)
                         .widthIn(min = minW)
                         .heightIn(
                             min = 36.dp,
                             max = with(density) { maxHpx.toDp() },
                         )
-                        .background(palette.popover, popupShape)
-                        .border(1.dp, palette.border, popupShape)
-                        .muiElevation("md", popupShape)
-                        .padding(padHDp.dp)
-                        .verticalScroll(scrollState),
+                        .muiElevation("md", popupShape),
+                    shape = popupShape, tintAlpha = .82f,
                 ) {
-                    var lastGroup: String? = null
-                    options.forEach { option ->
-                        if (option.group != null && option.group != lastGroup) {
-                            MuiText(
-                                text = option.group,
-                                modifier = Modifier
+                    val colors = LocalInputColors.current
+                    val ink = colors?.ink ?: palette.popoverForeground
+                    val muted = colors?.muted ?: palette.mutedForeground
+                    val startInset = with(density) { (12.dp.roundToPx() - paddingPx).toDp() }
+                    Column(Modifier.clip(popupShape).padding(padHDp.dp).verticalScroll(scrollState)) {
+                        var lastGroup: String? = null
+                        options.forEach { option ->
+                            if (option.group != null && option.group != lastGroup) {
+                                MuiText(
+                                    text = option.group,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(groupHDp.dp)
+                                        .padding(horizontal = 8.dp),
+                                    fontSize = 12.sp,
+                                    color = muted,
+                                )
+                                lastGroup = option.group
+                            } else if (option.group == null) {
+                                lastGroup = null
+                            }
+                            val itemInteraction = remember { MutableInteractionSource() }
+                            val pressed by itemInteraction.collectIsPressedAsState()
+                            Row(
+                                Modifier
                                     .fillMaxWidth()
-                                    .height(groupHDp.dp)
-                                    .padding(horizontal = 8.dp),
-                                fontSize = 12.sp,
-                                color = palette.mutedForeground,
-                            )
-                            lastGroup = option.group
-                        } else if (option.group == null) {
-                            lastGroup = null
-                        }
-                        val itemInteraction = remember { MutableInteractionSource() }
-                        val pressed by itemInteraction.collectIsPressedAsState()
-                        Row(
-                            Modifier
-                                .alpha(if (option.disabled) 0.5f else 1f)
-                                .fillMaxWidth()
-                                .height(itemHDp.dp)
-                                .clip(RoundedCornerShape(MuiRadius.sm))
-                                // web 只有 focus/hover 才铺 accent 底，选中态只靠右侧 ✓ 表达
-                                .background(
-                                    if (pressed) palette.accent else androidx.compose.ui.graphics.Color.Transparent,
-                                    RoundedCornerShape(MuiRadius.sm),
-                                )
-                                .clickable(
-                                    interactionSource = itemInteraction,
-                                    indication = null,
-                                    enabled = !option.disabled,
-                                ) { pick(option) }
-                                .padding(start = 8.dp, end = 32.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            // web 的 ✓ 是 absolute right-2：贴着条目右缘，与文字长短无关
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            MuiText(text = option.label, fontSize = 14.sp, lineHeight = 20.sp)
-                            if (option.value == selectedValue) {
-                                // 选中 ✓：lucide Check（size-4），右缘 pr-8 的位置由 padding 给出
-                                androidx.compose.foundation.Image(
-                                    painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(MuiIcons.Check),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(palette.foreground),
-                                )
+                                    .height(itemHDp.dp)
+                                    .clip(RoundedCornerShape(MuiRadius.sm))
+                                    // web 只有 focus/hover 才铺 accent 底，选中态只靠右侧 ✓ 表达
+                                    .background(
+                                        if (pressed) selectGlassHighlight(ink) else androidx.compose.ui.graphics.Color.Transparent,
+                                        RoundedCornerShape(MuiRadius.sm),
+                                    )
+                                    .clickable(
+                                        interactionSource = itemInteraction,
+                                        indication = null,
+                                        enabled = !option.disabled,
+                                    ) { pick(option) }
+                                    .padding(start = startInset, end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                // web 的 ✓ 是 absolute right-2：贴着条目右缘，与文字长短无关
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                MuiText(text = option.label, fontSize = 14.sp, lineHeight = 20.sp,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (option.disabled) mixGlass(colors?.tint ?: palette.popover,ink,.48f) else ink)
+                                if (option.value == selectedValue) {
+                                    // 选中 ✓：lucide Check（size-4），右缘 pr-8 的位置由 padding 给出
+                                    androidx.compose.foundation.Image(
+                                        painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(MuiIcons.Check),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        colorFilter = ColorFilter.tint(if (option.disabled) muted else ink),
+                                    )
+                                }
                             }
                         }
                     }
@@ -341,21 +328,12 @@ private const val ITEM_H_DP = 32
 /** 分组标题行高（dp）：= web select-label 的 py-1.5 + text-xs。 */
 private const val GROUP_H_DP = 28
 
-/**
- * item-aligned 定位：把浮层内「已选项中心」对齐到触发器中心；下方放不下翻上方；两侧都不够贴边。
- * 等价于 web Radix Select `position="item-aligned" align="center"`（仅向上/向下反转 + 截断滚动，
- * 不引入 KT 侧原本就没有的 slide 动画）。
- *
- * @param selectedCenterPx 选中项中心相对浮层内容顶的偏移（已含外层 padding）。
- * @param maxHpx 浮层允许的最大高度（取自窗口上下可用空间，已扣 gap，上限 320dp）。
- */
+/** 选中行的视口中心已经扣除了初始滚动量，后续用户滚动不带动弹层。 */
 private class SelectItemAlignedPosition(
-    private val density: androidx.compose.ui.unit.Density,
     private val triggerRect: IntRect,
-    private val selectedCenterPx: Float,
-    private val maxHpx: Float,
-    private val gapPx: Float,
-    private val winH: Int,
+    private val visibleCenter: Float,
+    private val topLimit: Int,
+    private val bottomLimit: Int,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -363,33 +341,13 @@ private class SelectItemAlignedPosition(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val x = if (layoutDirection == LayoutDirection.Ltr) {
-            triggerRect.left
-        } else {
-            triggerRect.right - popupContentSize.width
-        }
-        val triggerCenterY = triggerRect.top + triggerRect.height / 2
-        // 优先理想位：选中项中心 = 触发器中心。
-        val idealTop = (triggerCenterY - selectedCenterPx).roundToInt()
-        // 上下可用空间（已扣 gap）。
-        val belowAvail = (winH - triggerRect.bottom - gapPx).coerceAtLeast(0f)
-        val aboveAvail = (triggerRect.top - gapPx).coerceAtLeast(0f)
-        // 浮层实际高度受内容与上限约束。
-        val popupH = popupContentSize.height.toFloat().coerceAtMost(maxHpx)
-        // 下方能否完整放下（选中项中心仍要对齐触发器中心 → 浮层顶 = idealTop）。
-        val fitsBelow = idealTop >= 0 && idealTop.toFloat() + popupH <= winH.toFloat()
-        val y = when {
-            fitsBelow -> idealTop
-            belowAvail >= aboveAvail -> {
-                // 下方更宽：贴触发器下沿 + gap 展开向下。
-                (triggerRect.bottom + gapPx).roundToInt()
-            }
-            else -> {
-                // 上方更宽：贴触发器上沿 - gap 展开向上。
-                (triggerRect.top - gapPx - popupH).roundToInt().coerceAtLeast(0)
-            }
-        }
-        return IntOffset(x, y.coerceIn(0, (winH.toFloat() - popupH).roundToInt().coerceAtLeast(0)))
+        val x = if (layoutDirection == LayoutDirection.Ltr) triggerRect.left
+            else triggerRect.right - popupContentSize.width
+        val y = (triggerRect.top + triggerRect.height / 2f - visibleCenter).roundToInt()
+        return IntOffset(
+            x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
+            y.coerceIn(topLimit, maxOf(topLimit, bottomLimit - popupContentSize.height)),
+        )
     }
 }
 

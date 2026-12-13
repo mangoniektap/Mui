@@ -4,22 +4,27 @@
 
 [data-slot="toggle-group-ink"] > [data-ink="active"] {
   visibility: hidden;
+  scale: var(--seg-ink-scale, 1);
   color: var(--seg-active-color);
 }
 
 [data-glass-ink-outline] [data-slot="toggle-group-ink"] > [data-ink="base"] {
-  color: var(--muted-foreground);
+  color: var(--mui-glass-ink,var(--foreground));
 }
 
-[data-glass-ink-outline] [data-slot="toggle-group-item"]:hover [data-ink="base"] {
-  color: var(--foreground);
+[data-glass-ink-outline] [data-slot="toggle-group-item"]:disabled [data-ink="base"] {
+  color: var(--mui-glass-subtle,var(--muted-foreground));
 }
 
-[data-glass-ink-outline] [data-ink-clipped] > [data-ink="active"] {
+[data-glass-ink-outline]:not([data-direct-ink]) [data-ink-clipped] > [data-ink="active"] {
   visibility: visible;
   clip-path: var(--seg-ink-inside);
 }
 
 [data-glass-ink-outline] [data-ink-clipped] > [data-ink="base"] {
   clip-path: var(--seg-ink-outside);
+}
+
+.segment-glass-track [data-slot="toggle-group-item"]:not([data-covered]) {
+  color: var(--mui-glass-ink,var(--foreground));
 }

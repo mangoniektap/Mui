@@ -1,0 +1,56 @@
+@keyframes mui-chat-enter {
+  from { opacity: 0; transform: translateY(var(--motion-chat-rise)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mui-chat-exit {
+  to { opacity: 0; transform: translateY(-2px); }
+}
+@keyframes mui-chat-update {
+  from { opacity: .3; filter: blur(3px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where([data-slot="message"], [data-slot="bubble"], [data-slot="marker"],
+    [data-slot="attachment"], [data-slot="message-scroller-item"], [data-slot="bubble-reactions"],
+    [data-slot="message-header"], [data-slot="message-footer"], [data-slot="message-avatar"],
+    [data-slot="attachment-actions"]) {
+    animation: mui-chat-enter var(--motion-chat-enter) var(--motion-settle);
+  }
+  :is([data-slot="bubble-content"], [data-slot="bubble-reactions"], [data-slot="attachment"],
+    [data-slot="attachment-media"], [data-slot="attachment-description"], [data-slot="marker"]) {
+    transition: background-color var(--motion-color), border-color var(--motion-color), color var(--motion-color), opacity var(--motion-color), box-shadow var(--motion-color);
+  }
+  [data-slot="attachment-media"] > svg, [data-slot="marker-icon"] > svg,
+  [data-slot="bubble-reactions"] > * { animation: mui-chat-update var(--motion-exit) ease-out; }
+  [data-slot="message-scroller-item"] {
+    animation: mui-chat-arrive var(--motion-chat-row) var(--motion-settle) var(--chat-delay, 0ms) backwards;
+  }
+  :is([data-slot="message-scroller-item"], [data-slot="message"]) :is(
+    [data-slot="message"], [data-slot="bubble"], [data-slot="message-avatar"],
+    [data-slot="message-header"], [data-slot="message-footer"]
+  ) { animation: none; }
+  [data-slot][data-chat-exit] { animation: mui-chat-exit var(--motion-exit) ease-in forwards; }
+}
+
+[data-slot="attachment-title"] > [data-glass-content-slot],
+[data-slot="attachment-description"] > [data-glass-content-slot] {
+  display: inline;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="message-scroller-button"] {
+    transition-property: translate, scale, opacity, color, box-shadow;
+    transition-duration: 200ms;
+  }
+}
+
+
+/* 行本身不做纵向平移，避免改变 scrollHeight。 */
+@keyframes mui-chat-arrive {
+  from { opacity: 0; filter: blur(2px); }
+  65% { filter: blur(0); }
+  to { opacity: 1; filter: blur(0); }
+}
+[data-slot="message-scroller"]:has([data-chat-following]) [data-slot="message-scroller-button"][data-direction="end"] {
+  pointer-events: none;
+  opacity: 0;
+  transition: none;
+}

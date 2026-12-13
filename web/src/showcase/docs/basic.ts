@@ -5,7 +5,7 @@ export default {
   button: {
     import: 'import { Button } from "@/components/ui/button"',
     summary:
-      "按钮。六种变体覆盖主次与危险操作，六种常规尺寸加四种图标尺寸；asChild 可把按钮样式与行为合并到唯一子元素上（如路由 Link），不再渲染 button 标签。",
+      "按钮。主色、次色、描边和危险按钮使用玻璃预设，幽灵和链接按钮保留透明底。提供四种常规尺寸和四种图标尺寸；asChild 可把按钮样式与行为合并到唯一子元素上（如路由 Link），不再渲染 button 标签。",
     api: [
       {
         name: "variant",
@@ -289,14 +289,14 @@ import { Toggle } from "@/components/ui/toggle"
     import:
       'import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"',
     summary:
-      "切换按钮组。单选组（type=\"single\"）是胶囊底座 + 液态玻璃滑块的分段控件，支持 items 数据驱动、可拖动、按住有按压动画；多选组（type=\"multiple\"）仍是普通按钮组，手写 ToggleGroupItem。",
+      "切换按钮组。单选组（type=\"single\"）是胶囊底座 + 液态玻璃滑块的分段控件，按住预览，拖动时折射图文，松手按落点提交，取消时回到原选项；多选组（type=\"multiple\"）仍是普通按钮组，手写 ToggleGroupItem。",
     api: [
       { name: "type", type: '"single" | "multiple"', desc: "单选走分段控件，多选走按钮组" },
       { name: "value / defaultValue", type: "string | string[]", desc: "选中值；单选为 string，多选为 string[]" },
       { name: "onValueChange", type: "(value: string | string[]) => void", desc: "选中变化回调" },
       { name: "items", type: "{ value: string; label: string; icon?: ReactNode }[]", desc: "仅单选组：栏目清单，给了就不写 ToggleGroupItem；各栏 label 请等长" },
-      { name: "activeColor", type: "string", default: "var(--primary)", desc: "单选组中被玻璃覆盖的文字和图标颜色，支持传入其他 CSS 颜色" },
-      { name: "useBrowserBackdropOnly", type: "boolean", default: "false", desc: "单选组直接折射浏览器合成的画面，适合半透明或磨砂底座" },
+      { name: "activeColor", type: "string", default: "主题主色", desc: "单选组中被玻璃覆盖的文字和图标颜色，支持传入其他 CSS 颜色" },
+      { name: "useBrowserBackdropOnly", type: "boolean", default: "提供 items 时启用", desc: "单选组直接折射浏览器合成的画面，适合半透明或磨砂底座" },
       { name: "stabilizeBackdrop", type: "boolean", default: "false", desc: "启用浏览器取样时使用固定轮廓。默认由折射和扩散一起跟随透镜轮廓" },
       { name: "variant / size", type: "toggleVariants", desc: "仅多选组生效，传给每个 ToggleGroupItem" },
       { name: "spacing", type: "number", default: "0", desc: "仅多选组：按钮之间的间距" },
@@ -313,7 +313,6 @@ const [align, setAlign] = useState("left")
   type="single"
   value={align}
   onValueChange={(value) => value && setAlign(value)}
-  activeColor="var(--primary)"
   items={[
     { value: "left", label: "靠左" },
     { value: "center", label: "居中" },

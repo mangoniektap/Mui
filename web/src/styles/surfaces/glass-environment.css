@@ -1,0 +1,22 @@
+/* 两侧按同一帧的切面移除原有描边、阴影和透镜，再绘制新的连续外沿。 */
+.mui-button-glass::before, .mui-button-optics, .mui-input-glass, .segment-glass-track::before {
+  clip-path: var(--mui-glass-contour, none);
+}
+[data-mui-glass] { --mui-glass-contour: none }
+[data-mui-glass][data-glass-joined]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: var(--neck-x);
+  top: var(--neck-y);
+  width: var(--neck-width);
+  height: var(--neck-height);
+  transform-origin: 0 0;
+  rotate: var(--neck-rotate);
+  clip-path: var(--neck-path);
+  opacity: var(--neck-alpha);
+  background: var(--neck-rim) center / 100% 100% no-repeat, linear-gradient(90deg,
+    color-mix(in srgb, white var(--neck-start-lift), color-mix(in srgb, var(--mui-glass-tint) calc(var(--mui-glass-alpha) * 100%), transparent)),
+    color-mix(in srgb, white var(--neck-end-lift), color-mix(in srgb, var(--neck-end) calc(var(--neck-end-alpha) * 100%), transparent)));
+}

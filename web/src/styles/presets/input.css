@@ -1,0 +1,9 @@
+.mui-input-glass {
+  --input-alpha: 0.46;
+  --input-arc: 0.34;
+  --input-compress: 0.18;
+  --input-band: 0.2;
+  --input-chroma: 0.7px;
+  --input-shade: 0.065;
+  --input-shade-dark: 0.025;
+}

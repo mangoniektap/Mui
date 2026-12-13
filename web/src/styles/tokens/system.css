@@ -1,0 +1,68 @@
+:root {
+  /* 基础尺寸和排版。1 CSS px 对应 1 dp，字号对应 sp。 */
+  --space-unit: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --size-icon: 16px;
+  --size-control: 2rem;
+  --type-caption-line: 1rem;
+  --type-caption: 0.75rem;
+  --type-body: 0.875rem;
+  --type-line: 1.25rem;
+  --state-disabled: 0.5;
+  --state-hover-lift: 0.04;
+  --state-focus-lift: 0.055;
+  --state-press-lift: 0.12;
+  --state-contrast: 4.5;
+  --state-dark-threshold: 0.18;
+
+  /* 时间和曲线 */
+  --motion-press: 200ms;
+  --motion-frame-cap: 34ms;
+  --motion-exit: 160ms;
+  --motion-color: 180ms;
+  --motion-content-out: 90ms;
+  --motion-content-in: 130ms;
+  --motion-content-blur: 4px;
+  --motion-glide: cubic-bezier(0.24, 0.48, 0.26, 1);
+  --motion-settle: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* 液滴张力，距离以较小玻璃的短边为单位 */
+  --tension-gap: 0.13;
+  --tension-overlap: 0.2;
+  --tension-range: 0.08;
+  --tension-power: 2.25;
+  --tension-neck: 0.19;
+  --tension-shoulder: 0.065;
+  --tension-growth: 0.045;
+  --tension-fade-in: 0.15;
+  --tension-fade-out: 0.14;
+  --tension-offset: 0.24;
+
+  /* 跟随与形变 */
+  --inertia-fast: 20ms;
+  --inertia-slow: 55ms;
+  --inertia-response: 28ms;
+  --inertia-axis: 1.25;
+  --inertia-distance: 8px;
+  --inertia-strain: 0.05;
+  --spring-follow: 1444;
+  --spring-damping: 50;
+  --spring-stretch: 1156;
+  --spring-stretch-damping: 31;
+  --spring-strain: 0.21;
+  --spring-speed: 440;
+  --spring-travel: 270ms;
+  --spring-release: 24px;
+  --spring-step-hz: 240;
+  --spring-max-step: 50ms;
+}
+
+@theme inline {
+  --spacing: var(--space-unit);
+  --text-xs: var(--type-caption);
+  --text-xs--line-height: var(--type-caption-line);
+  --text-sm: var(--type-body);
+  --text-sm--line-height: var(--type-line);
+}

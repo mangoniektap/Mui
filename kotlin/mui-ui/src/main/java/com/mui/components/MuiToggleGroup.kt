@@ -1,5 +1,8 @@
 package com.mui.components
 
+import com.mui.presets.SegmentPreset
+import com.mui.token.MuiTokens as Tokens
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,7 +59,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mui.glass.SegmentGlass
+import com.mui.glass.GlassContent
+import com.mui.glass.rememberGlassEnvironment
 import com.mui.glass.segmentTrack
+import com.mui.glass.segmentInk
 import com.mui.glass.rememberSegmentGlassMotion
 import com.mui.glass.segmentGlassMargin
 import com.mui.glass.glassCanvasPx
@@ -102,7 +109,7 @@ private val SEG_TEXT_PAD_H = 16.dp
 private val SEG_TEXT_SIZE = 14.sp
 private val SEG_TEXT_LINE = 20.sp
 
-/** web: `const SEG_STACK = "flex-col gap-1 px-4 py-2 text-[11px] leading-none"` */
+/** web: `const SEG_STACK = "min-w-[74px] flex-col gap-1 px-4 py-2 text-[11px] leading-none"` */
 private val SEG_STACK_GAP = 4.dp
 private val SEG_STACK_PAD_V = 8.dp
 private val SEG_STACK_SIZE = 11.sp
@@ -183,8 +190,7 @@ private data class DragState(
  * @param variant 按钮组变体（default / outline，仅 Multiple 生效）
  * @param spacing 按钮间距（0 = 连成一体的按钮组外观）
  * @param activeColor 被玻璃盖住的文字 / 图标染成的颜色。
- *   **null = 主题色 `primary`**（组件自己兜底，引用处不用再传；web 是在示例里传 `var(--primary)`，
- *   这里把它下沉成组件默认值）。传了就按传的覆盖。
+ *   默认使用主题主色，可由调用方覆盖。
  * @param size 高度档位（Sm = web 精确档）
  * @param disabled 禁用整组
  */
@@ -247,8 +253,6 @@ private fun SegmentedToggleGroup(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val metrics = metricsOf(size)
-    /** web: `--seg-active-color` —— 组件默认取主题色 primary；调用方传了 activeColor 才覆盖 */
-    val segActiveColor = activeColor ?: palette.primary
 
     // ── 受控 / 非受控（web 交给 Radix）
     var inner by remember { mutableStateOf(defaultSingle ?: items.firstOrNull()?.value) }
@@ -262,7 +266,7 @@ private fun SegmentedToggleGroup(
     // ── web: useState 区 ────────────────────────────────────────────
     /** web: `const [segs, setSegs] = useState<SegBox[]>([])` —— 每个段的盒子 */
     var geom by remember { mutableStateOf<List<SegGeom>>(emptyList()) }
-    /** web: `const [pending, setPending] = useState<number|null>(null)` —— 松手吸附到哪一段 */
+    // 按住预览，取消或松手后回到当前选中值。
     var pending by remember { mutableStateOf<Int?>(null) }
     var rootOrigin by remember { mutableStateOf<Offset?>(null) }
     val origin = rootOrigin
@@ -297,13 +301,6 @@ private fun SegmentedToggleGroup(
     fun bounds(coords: androidx.compose.ui.layout.LayoutCoordinates) =
         Rect(coords.localToRoot(Offset.Zero), Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
 
-    // web: `setPending((p) => (p !== null && next[p]?.on ? null : p))`
-    // —— 松手提交生效（落点那段变 on）后收掉 pending，之后位置全交给选中值。
-    SideEffect {
-        val p = pending
-        if (p != null && p == active) pending = null
-    }
-
     // ── web: 派生量（每次 render 重算）──────────────────────────────
     val trackMin = segs.firstOrNull()?.x ?: 0f
     val trackMax = segs.lastOrNull()?.x ?: trackMin
@@ -311,7 +308,9 @@ private fun SegmentedToggleGroup(
     val box = segs.getOrNull(pending ?: active)
 
     val motion = rememberSegmentGlassMotion(box?.x, trackMin, trackMax)
-    val track = segmentTrack(motion.progress)
+    val env = rememberGlassEnvironment(SegmentPreset.segmentAlpha, connect = !disabled, growth = Offset(rootSize.width*SegmentPreset.segmentGrow/2f,rootSize.height*SegmentPreset.segmentGrow/2f)*motion.progress)
+    val segActiveColor = activeColor ?: palette.primary
+    val track = segmentTrack(motion.progress,env.colors)
     val glassLeft = motion.visualLeft(box?.x ?: 0f, trackMin, trackMax, density.density)
 
     // 依据当前帧的玻璃边界着色。滑到一半时，由透镜里的 ink 负责绘制被覆盖的部分。
@@ -321,14 +320,11 @@ private fun SegmentedToggleGroup(
             abs(it.w - box.w) < tolerance && abs(it.h - box.h) < tolerance
     }
 
-    /** web: `const swallow = React.useRef(false)` —— 手势处理过的这一发 click 要拦下来，别再提交一次 */
-    var swallowClick by remember { mutableStateOf(false) }
 
     // ── web: 手势（handlePointerDown / Move / Up）───────────────────
     // 手势协程长命：块里捕获的是启动那次组合的快照，所以值都走 rememberUpdatedState。
     val latestItems by rememberUpdatedState(items)
     val latestSegs by rememberUpdatedState(segs)
-    val latestCurrent by rememberUpdatedState(current)
     val latestCommit by rememberUpdatedState<(String) -> Unit> { v -> commit(v) }
 
     Box(
@@ -337,8 +333,9 @@ private fun SegmentedToggleGroup(
                 rootOrigin = it.localToRoot(Offset.Zero)
                 rootSize = it.size
             }
-            .alpha(if (disabled) 0.5f else 1f)
+            .alpha(if (disabled) Tokens.stateDisabled else 1f)
             // 不裁切：玻璃画布要外扩到根容器之外（web 无 overflow:hidden）。
+            .then(env.modifier)
             .segmentGlassShadow(motion)
             .then(track.surface(origin, motion.progress))
             .pointerInput(items.size, count, disabled, geom.size, size) {
@@ -356,15 +353,10 @@ private fun SegmentedToggleGroup(
                     val hit = liveSegs.indexOfFirst { px >= it.x && px <= it.x + it.w }
                     if (hit < 0) return@awaitEachGesture
                     val seg = liveSegs[hit]
-                    // web: 按下即锚定 —— 按到的那段不是当前选中段就立刻切过去，
-                    //      玻璃当场滑到指针下，不等松手。
-                    swallowClick = true
-                    if (latestItems.getOrNull(hit)?.value != latestCurrent) {
-                        latestItems.getOrNull(hit)?.let { latestCommit(it.value) }
-                    }
-                    // web: 拖动基准就用"按下的那一段"，与刚提交的选中段同源。
+                    // 预览期间不提交，点击交给 clickable，拖动只在松手提交。
+                    pending = hit
                     var d = DragState(x0 = down.position.x, baseX = seg.x, w = seg.w, dx = 0f, moved = false)
-                    motion.press()
+                    motion.press(!seg.on)
                     var released = false
                     try {
                         while (true) {
@@ -386,11 +378,9 @@ private fun SegmentedToggleGroup(
                             }
                         }
                     } finally {
-                        // web: handlePointerUp —— 没真拖起来就当普通点击（选中值已经切过了）；
-                        //      拖动时按指针落点提交，玻璃由引擎继续追赶。
+                        pending = null
                         if (!released) {
                             motion.cancel()
-                            swallowClick = false
                         } else if (d.moved) {
                             val endX = clampLive(d.baseX + d.dx)
                             val center = endX + d.w / 2f
@@ -405,9 +395,6 @@ private fun SegmentedToggleGroup(
                             }
                             motion.release(liveSegs.getOrNull(to)?.x ?: d.baseX)
                             if (liveSegs.getOrNull(to)?.on != true) {
-                                // web: setPending(to) 后再 click —— pending 压在 data-state 更新之前，
-                                //      避免玻璃先弹回旧段
-                                pending = to
                                 latestItems.getOrNull(to)?.let { latestCommit(it.value) }
                             }
                         } else {
@@ -426,7 +413,7 @@ private fun SegmentedToggleGroup(
                 /** web: `data-[covered=true]:text-[color:var(--seg-active-color)]` */
                 val on = i == coveredIndex
                 val segColor: Color by animateColorAsState(
-                    targetValue = if (on) segActiveColor else palette.mutedForeground,
+                    targetValue = if (on) segActiveColor else env.colors.ink,
                     animationSpec = tween<Color>(SEG_COLOR_MS, easing = GLIDE_EASING),
                 )
                 val segInteraction = rememberMuiInteractionSource()
@@ -448,48 +435,47 @@ private fun SegmentedToggleGroup(
                         .muiFocusRing(segInteraction, CircleShape)
                         .clip(CircleShape)
                         // web: SEG_TEXT / SEG_STACK 决定段盒尺寸（图标段自身内容高可能超过档位高）
+                        .widthIn(min = if (item.icon != null) SegmentPreset.segmentIconWidth.dp else 0.dp)
                         .height(if (item.icon != null) maxOf(SEG_STACK_H, metrics.height) else metrics.height)
                         .clickable(
                             interactionSource = segInteraction,
                             indication = null,
                             enabled = !disabled,
                         ) {
-                            // web: handleClickCapture —— 手势已经提交过的那一发 click 直接吞掉
-                            //      （否则一次按下会提交两次）；单选组也不允许取消选中。
-                            if (swallowClick) {
-                                swallowClick = false
-                            } else if (!selected) {
+                            if (!selected) {
                                 commit(item.value)
                             }
                         }
                         .padding(horizontal = metrics.padH),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (item.icon != null) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(SEG_STACK_GAP),
-                        ) {
-                            androidx.compose.foundation.Image(
-                                painter = rememberVectorPainter(item.icon),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(SEG_ICON)
-                                    .onGloballyPositioned { c -> put(i) { it.copy(icon = bounds(c)) } },
-                                colorFilter = ColorFilter.tint(segColor),
-                            )
+                    GlassContent(item) { displayed ->
+                        if (displayed.icon != null) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(SEG_STACK_GAP),
+                            ) {
+                                androidx.compose.foundation.Image(
+                                    painter = rememberVectorPainter(displayed.icon),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(SEG_ICON)
+                                        .onGloballyPositioned { c -> put(i) { it.copy(icon = bounds(c)) } },
+                                    colorFilter = ColorFilter.tint(segColor),
+                                )
+                                SegLabel(
+                                    text = displayed.label,
+                                    style = labelStyle,
+                                    modifier = Modifier.onGloballyPositioned { c -> put(i) { it.copy(label = bounds(c)) } },
+                                )
+                            }
+                        } else {
                             SegLabel(
-                                text = item.label,
+                                text = displayed.label,
                                 style = labelStyle,
                                 modifier = Modifier.onGloballyPositioned { c -> put(i) { it.copy(label = bounds(c)) } },
                             )
                         }
-                    } else {
-                        SegLabel(
-                            text = item.label,
-                            style = labelStyle,
-                            modifier = Modifier.onGloballyPositioned { c -> put(i) { it.copy(label = bounds(c)) } },
-                        )
                     }
                 }
             }
@@ -527,7 +513,7 @@ private fun SegmentedToggleGroup(
                 motion = motion,
                 center = Offset(glassLeft - originX + wPx / 2f, placedBox.y - originY + hPx / 2f),
                 segmentSize = Size(wPx, hPx),
-                hasIcon = items.getOrNull(pending ?: active)?.icon != null,
+                restTint = env.colors.ink, dark = env.colors.dark,
                 modifier = Modifier
                     .offset { IntOffset(originX - padPx, originY - padPx) }
                     .glassCanvasPx(
@@ -547,29 +533,34 @@ private fun SegmentedToggleGroup(
                 ink = {
                     geom.forEachIndexed { i, g ->
                         val item = items.getOrNull(i) ?: return@forEachIndexed
-                        g.icon?.let { iconBox ->
-                            val painter = painters.getOrNull(i) ?: return@let
-                            drawIntoCanvas { canvas ->
-                                canvas.save()
-                                canvas.translate(iconBox.left - origin.x - originX, iconBox.top - origin.y - originY)
-                                with(painter) {
-                                    draw(
-                                        Size(iconBox.width, iconBox.height),
-                                        colorFilter = ColorFilter.tint(segActiveColor),
-                                    )
+                        segmentInk(
+                            g.box.center - origin - Offset(originX.toFloat(), originY.toFloat()),
+                            glassLeft - originX + wPx / 2f, wPx, motion.progress,
+                        ) {
+                            g.icon?.let { iconBox ->
+                                val painter = painters.getOrNull(i) ?: return@let
+                                drawIntoCanvas { canvas ->
+                                    canvas.save()
+                                    canvas.translate(iconBox.left - origin.x - originX, iconBox.top - origin.y - originY)
+                                    with(painter) {
+                                        draw(
+                                            Size(iconBox.width, iconBox.height),
+                                            colorFilter = ColorFilter.tint(segActiveColor),
+                                        )
+                                    }
+                                    canvas.restore()
                                 }
-                                canvas.restore()
                             }
-                        }
-                        g.label?.let { labelBox ->
-                            val lr = textMeasurer.measure(item.label, inkStyles[i])
-                            drawText(
-                                lr,
-                                topLeft = Offset(
-                                    labelBox.center.x - origin.x - originX - lr.size.width / 2f,
-                                    labelBox.center.y - origin.y - originY - lr.size.height / 2f,
-                                ),
-                            )
+                            g.label?.let { labelBox ->
+                                val lr = textMeasurer.measure(item.label, inkStyles[i])
+                                drawText(
+                                    lr,
+                                    topLeft = Offset(
+                                        labelBox.center.x - origin.x - originX - lr.size.width / 2f,
+                                        labelBox.center.y - origin.y - originY - lr.size.height / 2f,
+                                    ),
+                                )
+                            }
                         }
                     }
                 },
@@ -642,7 +633,7 @@ private fun MultipleToggleGroup(
             val fg = if (on) palette.accentForeground else palette.foreground
             Box(
                 Modifier
-                    .alpha(if (disabled) 0.5f else 1f)
+                    .alpha(if (disabled) Tokens.stateDisabled else 1f)
                     .clip(shape)
                     .background(bg, shape)
                     .then(

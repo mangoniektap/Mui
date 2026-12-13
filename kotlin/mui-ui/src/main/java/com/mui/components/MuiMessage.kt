@@ -1,5 +1,7 @@
 package com.mui.components
 
+import com.mui.glass.LocalGlassContentMotion
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,9 +68,10 @@ fun MuiMessage(
     avatar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    CompositionLocalProvider(LocalMuiMessageAlign provides align) {
+    val row = modifier.fillMaxWidth().chatMotion()
+    CompositionLocalProvider(LocalChatRowMotion provides true, LocalGlassContentMotion provides true, LocalMuiMessageAlign provides align) {
         Row(
-            modifier = modifier.fillMaxWidth(),
+            modifier = row,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (align == MessageAlign.Start && avatar != null) {
@@ -99,7 +102,7 @@ fun MuiMessageAvatar(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier = modifier
+        modifier = modifier.chatMotion()
             .defaultMinSize(minWidth = 32.dp, minHeight = 32.dp)
             .background(LocalMuiPalette.current.muted, CircleShape),
         contentAlignment = Alignment.Center,
@@ -121,9 +124,9 @@ fun MuiMessageHeader(
     content: (@Composable () -> Unit)? = null,
 ) {
     val palette = LocalMuiPalette.current
-    CompositionLocalProvider(LocalMuiContentColor provides palette.mutedForeground) {
+    CompositionLocalProvider(LocalGlassContentMotion provides true, LocalMuiContentColor provides palette.mutedForeground) {
         Row(
-            modifier = modifier
+            modifier = modifier.chatMotion()
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -149,9 +152,9 @@ fun MuiMessageFooter(
 ) {
     val palette = LocalMuiPalette.current
     val align = LocalMuiMessageAlign.current
-    CompositionLocalProvider(LocalMuiContentColor provides palette.mutedForeground) {
+    CompositionLocalProvider(LocalGlassContentMotion provides true, LocalMuiContentColor provides palette.mutedForeground) {
         Row(
-            modifier = modifier
+            modifier = modifier.chatMotion()
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

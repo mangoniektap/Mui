@@ -1,0 +1,18 @@
+@keyframes mui-collapse-open {
+  from { height: 0; opacity: 0; padding-block: 0; margin-block: 0; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+}
+@keyframes mui-collapse-close {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; padding-block: 0; margin-block: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="collapsible-content"][data-state] {
+    overflow: clip;
+    animation: mui-collapse-open var(--motion-collapse) ease-out;
+  }
+  [data-slot="collapsible-content"][data-state="closed"] {
+    animation-name: mui-collapse-close;
+    animation-timing-function: ease-in;
+  }
+}

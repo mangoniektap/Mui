@@ -2,10 +2,11 @@
 import { Fragment, useEffect, useId, useRef } from "react";
 
 const channels = ["r", "g", "b"] as const;
+// 保留采样透明度，避免裁切后的透明背景在通道合成时变成黑色。
 const matrices = [
-  "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 1",
-  "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 1",
-  "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 1",
+  "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0",
+  "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0",
+  "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0",
 ];
 
 type BackdropFrame<Geometry> = {

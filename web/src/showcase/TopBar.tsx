@@ -3,7 +3,7 @@ import { Moon, Search, Sun } from "lucide-react";
 
 import { BarSurface } from "@/components/ui/bar-surface";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function TopBar({
@@ -56,20 +56,19 @@ export function TopBar({
           </div>
         </div>
 
-        <div className="relative w-full min-w-0 max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+        <InputGroup className="w-full min-w-0 max-w-sm">
+          <InputGroupAddon><Search /></InputGroupAddon>
+          <InputGroupInput
             ref={inputRef}
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="搜索组件、配色、图标…"
-            className="h-9 pl-8 sm:pr-14"
             aria-label="搜索组件"
           />
-          <kbd className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
-            ⌘K
-          </kbd>
-        </div>
+          <InputGroupAddon align="inline-end" className="hidden sm:flex">
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+          </InputGroupAddon>
+        </InputGroup>
 
         <div className="ml-auto flex items-center gap-1">
           <Button

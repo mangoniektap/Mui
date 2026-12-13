@@ -1,3 +1,4 @@
+import { chatContent } from "./chat-motion"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
@@ -61,6 +62,7 @@ function MarkerContent({ className, ...props }: React.ComponentProps<"span">) {
         className
       )}
       {...props}
+      children={chatContent(props.children)}
     />
   )
 }

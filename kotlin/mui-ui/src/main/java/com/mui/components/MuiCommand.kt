@@ -1,5 +1,7 @@
 package com.mui.components
 
+import com.mui.token.MuiTokens as Tokens
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,47 +16,49 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.mui.glass.InputGlassCapsule
+import com.mui.glass.InputGlass
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiElevation
-import com.mui.token.MuiRadius
 import com.mui.theme.rememberMuiInteractionSource
+import com.mui.token.MuiRadius
 
 private val LocalCommandHighlighted = staticCompositionLocalOf { false }
 
@@ -73,7 +77,7 @@ data class MuiCommandGroupSpec(
 
 /**
  * 命令面板：bg-popover rounded-md（无 border/shadow，照 web command 本体配方）+
- * 顶部搜索行（h-9 border-b、放大镜 16dp 50% 透明）+ LazyColumn 过滤列表（max 300dp）+
+ * 顶部搜索行（32dp 液态玻璃底座、放大镜 16dp 50% 透明）+ LazyColumn 过滤列表（max 300dp）+
  * 分组标题（text-xs font-medium muted-foreground）+ 空态 + 底部提示行。
  * 输入 = 分组数据；输出 = 条目点击与查询变化。
  * 硬约束：过滤为 label 忽略大小写包含；无 ripple。
@@ -148,27 +152,29 @@ fun MuiCommand(
             .clip(shape),
     ) {
         CompositionLocalProvider(LocalMuiContentColor provides palette.popoverForeground) {
-            // 搜索行：h-9 border-b px-3 gap-2，图标 16dp opacity-50
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CommandSearchIcon(color = palette.mutedForeground.copy(alpha = palette.mutedForeground.alpha * 0.50f))
-                Box(modifier = Modifier.weight(1f)) {
-                    BasicTextField(
-                        value = search,
-                        onValueChange = ::setSearch,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = palette.foreground),
-                        cursorBrush = SolidColor(palette.primary),
-                    )
-                    if (search.isEmpty()) {
-                        MuiText(text = placeholder, color = palette.mutedForeground, fontSize = 14.sp, lineHeight = 20.sp)
+            val searchInteraction = rememberMuiInteractionSource()
+            // 搜索栏与命令列表留出独立间距。
+            InputGlass(Modifier.fillMaxWidth().padding(start = Tokens.spaceSm.dp, top = Tokens.spaceSm.dp, end = Tokens.spaceSm.dp, bottom = Tokens.spaceUnit.dp).height(Tokens.sizeControl.dp), searchInteraction, shape = InputGlassCapsule) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CommandSearchIcon(color = palette.mutedForeground.copy(alpha = palette.mutedForeground.alpha * 0.50f))
+                    Box(modifier = Modifier.weight(1f)) {
+                        BasicTextField(
+                            value = search,
+                            onValueChange = ::setSearch,
+                            interactionSource = searchInteraction,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = Tokens.typeBody.sp, lineHeight = Tokens.typeLine.sp, color = palette.foreground),
+                            cursorBrush = SolidColor(palette.primary),
+                        )
+                        if (search.isEmpty()) {
+                            MuiText(text = placeholder, color = palette.mutedForeground, fontSize = Tokens.typeBody.sp, lineHeight = Tokens.typeLine.sp)
+                        }
                     }
                 }
             }
@@ -180,8 +186,8 @@ fun MuiCommand(
                         MuiText(
                             text = emptyText,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            fontSize = Tokens.typeBody.sp,
+                            lineHeight = Tokens.typeLine.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
@@ -192,7 +198,7 @@ fun MuiCommand(
                             text = group.label,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             color = palette.mutedForeground,
-                            fontSize = 12.sp,
+                            fontSize = Tokens.typeCaption.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -279,13 +285,13 @@ fun MuiCommandItemRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MuiText(text = item.label, fontSize = 14.sp, lineHeight = 20.sp)
+        MuiText(text = item.label, fontSize = Tokens.typeBody.sp, lineHeight = Tokens.typeLine.sp)
         if (item.shortcut != null) {
             Spacer(modifier = Modifier.weight(1f))
             MuiText(
                 text = item.shortcut,
                 color = palette.mutedForeground,
-                fontSize = 12.sp,
+                fontSize = Tokens.typeCaption.sp,
                 lineHeight = 16.sp,
                 letterSpacing = 0.1.em,
             )
@@ -296,7 +302,7 @@ fun MuiCommandItemRow(
 /** 放大镜图标：圆环 + 手柄（16dp，两笔线） */
 @Composable
 private fun CommandSearchIcon(color: Color) {
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
+    androidx.compose.foundation.Canvas(modifier = Modifier.size(Tokens.sizeIcon.dp)) {
         val w = size.width
         val h = size.height
         val stroke = 2.dp.toPx()

@@ -1,5 +1,7 @@
 package com.mui.glass
 
+import com.mui.presets.SegmentPreset
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -15,6 +17,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -27,14 +30,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mui.theme.LocalGlassPalette
-import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiElevation
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** 阴影、底条和玻璃采样使用相同的外框。 */
 private fun Density.trackBounds(size: Size, progress: Float): RoundRect {
-    val scale = 1f + 0.03f * progress
+    val scale = 1f + SegmentPreset.segmentGrow * progress
     val width = size.width * scale
     val height = (size.height - 4.dp.toPx()).coerceAtLeast(0f) * scale
     val left = (size.width - width) / 2f
@@ -59,11 +61,11 @@ internal class SegmentTrack(
     private val border: Color,
 ) {
     private fun Density.sampleMargin(bounds: Size) =
-        ceil(8.dp.toPx() * 3f + bounds.maxDimension * 0.015f).toInt()
+        ceil(SegmentPreset.segmentBlur.dp.toPx() * 3f + bounds.maxDimension * 0.025f).toInt()
 
-    /** 对应 Web 的 backdrop-filter: blur(8px)，在裁成胶囊前保留三倍模糊半径。 */
+    /** 对应 Web 的 backdrop-filter: blur(4px)，在裁成胶囊前保留三倍模糊半径。 */
     fun surface(origin: Offset?, progress: Float): Modifier = Modifier.drawWithCache {
-        val radius = 8.dp.toPx()
+        val radius = SegmentPreset.segmentBlur.dp.toPx()
         val margin = sampleMargin(size)
         val sampleSize = IntSize(size.width.roundToInt() + 2 * margin, size.height.roundToInt() + 2 * margin)
         val bounds = size
@@ -108,15 +110,14 @@ internal class SegmentTrack(
 
 /** Web 轨道使用半透明 popover，按压时混入主题高光并加深描边。 */
 @Composable
-internal fun segmentTrack(progress: Float): SegmentTrack {
-    val palette = LocalMuiPalette.current
+internal fun segmentTrack(progress: Float, colors: GlassColors): SegmentTrack {
+    val base = colors.tint
     val light = LocalGlassPalette.current.rimLight
-    val base = palette.popover.copy(alpha = palette.popover.alpha * 0.5f)
-    val weight = 0.24f * progress
+    val weight = (if (colors.dark) SegmentPreset.segmentTrackLightDark else SegmentPreset.segmentTrackLight) * progress
     val alpha = base.alpha * (1f - weight) + light.alpha * weight
     val fill = lerp(base, light, light.alpha * weight / alpha.coerceAtLeast(0.001f)).copy(alpha = alpha)
     return SegmentTrack(LocalGlassBackdrop.current, rememberGraphicsLayer(), fill,
-        lerp(palette.border, palette.foreground, 0.05f * progress))
+        colors.ink.copy(alpha = SegmentPreset.segmentBorderAlpha + SegmentPreset.segmentBorderPress * progress))
 }
 
 /** 输入几何使用布局像素，转换为 dp 后按 Web 分段预设计算静止留白和外鼓。 */
@@ -126,7 +127,8 @@ internal fun SegmentGlass(
     motion: SegmentGlassMotion,
     center: Offset,
     segmentSize: Size,
-    hasIcon: Boolean,
+    restTint: Color,
+    dark: Boolean,
     backdrop: DrawScope.() -> Unit,
     ink: DrawScope.() -> Unit,
 ) {
@@ -136,23 +138,36 @@ internal fun SegmentGlass(
     val halfHeight = height / 2f - insetY
     val halfWidth = segmentSize.width / density / 2f - maxOf(0f, insetY - 2f)
     val progress = motion.progress
-    val swell = halfHeight * 0.48f * progress
+    val swell = halfHeight * (SegmentPreset.segmentScaleY - 1f) * progress
     val shape = LensShape(
         cx = center.x / density, cy = center.y / density,
-        hw = halfWidth + height * 0.12f * progress + swell,
+        hw = halfWidth * (1f + (SegmentPreset.segmentScaleX - 1f) * progress),
         hh = halfHeight + swell, radius = halfHeight + swell,
     )
     GlassLens(
         modifier = modifier, samplePage = true, shapes = listOf(shape),
-        live = true, lens = progress, pressChangesSurface = true,
-        lensCompress = 0.18f, lensDecay = 0.7f,
+        live = true, lens = progress, restBody = GlassBody.GRAY,
+        lensCompress = SegmentCompression, lensDecay = SegmentPreset.segmentDecay,
         optics = GlassOptics(
-            bend = 0.39f, chromaDp = 2.5f, bodyShade = 0.085f, bodyPeak = 0.13f,
-            rimLight = Color(0xFF555555), rimTop = 0.40f, rimBottom = 0.38f,
-            arcSpread = if (hasIcon) 0.46f else 0.38f,
-            band = if (hasIcon) 0.19f else 0.15f,
-            stretch = motion.stretch,
+            bend = SegmentPreset.segmentBend, chromaDp = SegmentPreset.segmentChroma, bodyShade = SegmentPreset.segmentShade, bodyPeak = SegmentPreset.segmentPeak,
+            rimLight = SegmentPreset.segmentRimLight, rimTop = SegmentPreset.segmentRimTop, rimBottom = SegmentPreset.segmentRimBottom,
+            arcSpread = SegmentPreset.segmentArc,
+            band = SegmentPreset.segmentBand,
+            stretch = motion.stretch, restTint = restTint, restAlpha = if (dark) SegmentPreset.segmentGrayDark else SegmentPreset.segmentGray,
         ),
-        shadow = GlassShadowLevel.SM, backdrop = backdrop, ink = ink,
+        shadow = GlassShadowLevel.SM, backdrop = backdrop,
+        ink = ink,
     )
+}
+
+private const val SegmentCompression = SegmentPreset.segmentCompress
+
+/** 内容固定在布局中心，边缘经过时逐渐交给弧面折射。 */
+internal fun DrawScope.segmentInk(
+    pivot: Offset, lensX: Float, width: Float, progress: Float, content: DrawScope.() -> Unit,
+) {
+    val distance = kotlin.math.abs(pivot.x - lensX) / width.coerceAtLeast(1f)
+    val t = ((distance - SegmentPreset.segmentInkStart) / SegmentPreset.segmentInkRange).coerceIn(0f, 1f)
+    val weight = 1f - t*t*(3f-2f*t)
+    scale(1f - SegmentCompression * progress * weight, pivot = pivot, block = content)
 }

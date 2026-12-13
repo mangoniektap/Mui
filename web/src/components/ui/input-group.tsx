@@ -2,19 +2,22 @@
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { InputGlass, InputGlassGroup, inputGlassHost } from "@/styles/surfaces/input-glass"
 import { cn } from "@/lib/utils"
 
+import { glassSlots } from "@/styles/surfaces/glass-content"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 
-function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
+function InputGroup({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-group"
       role="group"
       className={cn(
-        "group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none dark:bg-input/30",
+        "group/input-group relative flex w-full items-center rounded-full has-[>textarea]:rounded-md has-[>[data-align^=block]]:rounded-md transition-[color,box-shadow] outline-none",
+        inputGlassHost,
         "h-9 min-w-0 has-[>textarea]:h-auto",
 
         // Variants based on alignment.
@@ -23,16 +26,13 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         "has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:[&>input]:pb-3",
         "has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3",
 
-        // Focus state.
-        "has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50",
-
-        // Error state.
-        "has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-destructive/20 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40",
-
         className
       )}
       {...props}
-    />
+    >
+      <InputGlass />
+      <InputGlassGroup.Provider value>{children}</InputGlassGroup.Provider>
+    </div>
   )
 }
 
@@ -60,6 +60,7 @@ const inputGroupAddonVariants = cva(
 function InputGroupAddon({
   className,
   align = "inline-start",
+  children,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof inputGroupAddonVariants>) {
   return (
@@ -72,10 +73,10 @@ function InputGroupAddon({
         if ((e.target as HTMLElement).closest("button")) {
           return
         }
-        e.currentTarget.parentElement?.querySelector("input")?.focus()
+        e.currentTarget.parentElement?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input,textarea")?.focus()
       }}
       {...props}
-    />
+    >{glassSlots(children)}</div>
   )
 }
 

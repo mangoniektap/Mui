@@ -1,0 +1,98 @@
+import { glassMaterial } from "../src/styles/surfaces/glass-material.ts"
+import test from "node:test"
+import assert from "node:assert/strict"
+import { glassBridge, tension } from "../src/styles/surfaces/glass-tension.ts"
+import { luminance,legible } from "../src/styles/surfaces/glass-color.ts"
+import { createGlassPressMotion } from "../src/styles/surfaces/glass-press-motion.ts"
+
+test("edge distance, continuous neck and clamp", () => {
+  assert.equal(tension(8,36),null)
+  assert.equal(tension(11,80),null)
+  assert.equal(tension(0,0),null)
+  let neck = 0
+  for (let gap = 4.67; gap >= 0; gap -= .05) {
+    const bridge = tension(gap,36)
+    assert.ok(bridge.neck >= neck && bridge.shoulder > bridge.neck)
+    neck = bridge.neck
+  }
+  assert.deepEqual(tension(-1,36),tension(0,36))
+})
+
+test("video distances scale with height and shoulders are tangent", () => {
+  for (const side of [24,36,132]) {
+    assert.equal(tension(.13*side,side),null)
+    assert.ok(tension(.12*side,side).neck*2 < side*.12)
+    assert.ok(tension(.08*side,side).neck*2 > side*.30)
+    const bridge = glassBridge(.09*side, side, side*1.24, .08*side)
+    assert.ok(bridge.width>0 && !bridge.path.includes("NaN"))
+  }
+})
+
+test("fade at first contact and retire the seam on deep overlap", () => {
+  const size = 40
+  assert.ok(tension(.129*size,size).alpha < .04)
+  assert.equal(tension(.10*size,size).alpha,1)
+  assert.ok(tension(-.19*size,size).alpha < .04)
+  assert.equal(tension(-.2*size,size),null)
+  assert.equal(glassBridge(0,size,size,10),undefined)
+  for (let delta = -7.99; delta < .13*size; delta += .1) {
+    const shape = glassBridge(delta,size,1.24*size,0)
+    assert.ok(shape.width > 0 && shape.height > 0 && shape.alpha <= 1 && shape.alpha >= 0)
+    assert.ok(shape.cutA > 0 && shape.cutB > 0 && shape.half > 0)
+    assert.ok(shape.path.endsWith("Z") && !shape.outline.endsWith("Z"))
+  }
+})
+
+test("retain legible colors; correct low contrast on neutral and semantic backgrounds", () => {
+  assert.deepEqual(legible([10,30,40],[255,255,255]),[10,30,40])
+  for (const bg of [[0,0,0],[255,255,255],[118,118,118],[120,120,120],[226,43,57],[48,157,144]]) {
+    for (const ink of [[250,250,250],[30,30,30],bg]) {
+      const y = luminance(bg), z = luminance(legible(ink,bg))
+      assert.ok((Math.max(y,z)+.05)/(Math.min(y,z)+.05) >= 4.5)
+    }
+  }
+})
+
+test("tap peaks, cancellation and disposal release the frame", t => {
+  let job, now = 0
+  t.mock.method(performance,"now",()=>now)
+  globalThis.requestAnimationFrame = fn => { job=fn; return 1 }
+  globalThis.cancelAnimationFrame = () => { job=undefined }
+  t.after(()=>{ delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame })
+  const progress = []
+  const motion = createGlassPressMotion(p=>progress.push(p))
+  function step() {
+    const fn=job
+    job=undefined
+    fn(now+=20)
+  }
+  motion.press()
+  motion.release()
+  for (let i=0; job && i<30; i++) step()
+  assert.equal(Math.max(...progress),1)
+  assert.equal(progress.at(-1),0)
+  motion.press()
+  step()
+  motion.cancel()
+  step()
+  assert.equal(progress.at(-1),0)
+  motion.press()
+  motion.dispose()
+  assert.equal(job,undefined)
+})
+
+test("jade and gray each transition directly to transparent glass", () => {
+  for (const rest of ["jade", "gray"]) {
+    const channel = "--glass-" + rest
+    const other = rest === "jade" ? "--glass-gray" : "--glass-jade"
+    assert.equal(glassMaterial(rest, false)[channel], 1)
+    assert.equal(glassMaterial(rest, true)[channel], 0)
+    for (const progress of [-1, 0, .25, 1, 2]) {
+      const style = glassMaterial(rest, false, progress)
+      assert.equal(style[channel], 1 - Math.min(1, Math.max(0, progress)))
+      assert.equal(style[other], 0)
+      assert.equal(style.transition, undefined)
+    }
+  }
+  assert.equal(glassMaterial("jade", false, 0, "currentColor")["--glass-jade-color"], "currentColor")
+})

@@ -1,3 +1,5 @@
+import "../../styles/presets/collapse.css"
+import "./collapsible.css"
 import { Collapsible as CollapsiblePrimitive } from "radix-ui"
 
 function Collapsible({

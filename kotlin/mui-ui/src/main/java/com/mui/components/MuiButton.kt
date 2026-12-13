@@ -1,10 +1,13 @@
 package com.mui.components
 
+import com.mui.presets.ButtonPreset
+import com.mui.token.MuiTokens as Tokens
+import com.mui.token.MuiTypography
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -28,15 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.mui.glass.ButtonGlass
+import androidx.compose.foundation.shape.CircleShape
 import com.mui.theme.LocalIsDark
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.faded
-import com.mui.theme.muiElevation
 import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
-import com.mui.token.MuiPalette
 import com.mui.token.MuiRadius
 
 /** 按钮外观档位（button.tsx 的 variant） */
@@ -46,8 +48,7 @@ enum class ButtonVariant { Default, Destructive, Outline, Secondary, Ghost, Link
 enum class ButtonSize { Default, Xs, Sm, Lg, Icon, IconXs, IconSm, IconLg }
 
 /**
- * 按钮：rounded-md、text-sm font-medium、无 ripple、聚焦 3dp 环。
- * 外观 = classical 表面配方（primary / outline / secondary / ghost / link）。
+ * 有底色的按钮使用玻璃预设，Ghost 和 Link 保留无底色外观。
  *
  * @param onClick 点击回调
  * @param variant 外观档位（默认 Default）
@@ -73,12 +74,6 @@ fun MuiButton(
     val hovered by interactionSource.collectIsHoveredAsState()
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val surface = buttonSurface(variant, palette, isDark, hovered, pressed)
-    val colorSpec = tween<Color>(150, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
-    val background by animateColorAsState(surface.background, colorSpec, label = "buttonBackground")
-    val foreground by animateColorAsState(surface.foreground, colorSpec, label = "buttonForeground")
-    val borderColor by animateColorAsState(surface.borderColor, colorSpec, label = "buttonBorder")
-    val shape = LocalMuiButtonGroupShape.current ?: RoundedCornerShape(MuiRadius.md)
     val textStyle = muiButtonTextStyle(size).copy(
         textDecoration = if (variant == ButtonVariant.Link && (hovered || pressed)) {
             TextDecoration.Underline
@@ -88,24 +83,67 @@ fun MuiButton(
     )
 
     val sizeModifier = when (size) {
-        ButtonSize.Default -> Modifier.height(36.dp).padding(horizontal = 16.dp)
-        ButtonSize.Xs -> Modifier.height(24.dp).padding(horizontal = 8.dp)
-        ButtonSize.Sm -> Modifier.height(32.dp).padding(horizontal = 12.dp)
-        ButtonSize.Lg -> Modifier.height(40.dp).padding(horizontal = 24.dp)
-        ButtonSize.Icon -> Modifier.size(36.dp)
-        ButtonSize.IconXs -> Modifier.size(24.dp)
-        ButtonSize.IconSm -> Modifier.size(32.dp)
-        ButtonSize.IconLg -> Modifier.size(40.dp)
+        ButtonSize.Default -> Modifier.height(ButtonPreset.sizeButton.dp).padding(horizontal = Tokens.spaceLg.dp)
+        ButtonSize.Xs -> Modifier.height(ButtonPreset.sizeButtonXs.dp).padding(horizontal = Tokens.spaceSm.dp)
+        ButtonSize.Sm -> Modifier.height(Tokens.sizeControl.dp).padding(horizontal = Tokens.spaceMd.dp)
+        ButtonSize.Lg -> Modifier.height(ButtonPreset.sizeButtonLg.dp).padding(horizontal = 24.dp)
+        ButtonSize.Icon -> Modifier.size(ButtonPreset.sizeButton.dp)
+        ButtonSize.IconXs -> Modifier.size(ButtonPreset.sizeButtonXs.dp)
+        ButtonSize.IconSm -> Modifier.size(Tokens.sizeControl.dp)
+        ButtonSize.IconLg -> Modifier.size(ButtonPreset.sizeButtonLg.dp)
     }
 
+    if (variant != ButtonVariant.Link && variant != ButtonVariant.Ghost) {
+        val glassShape = LocalMuiButtonGroupShape.current ?: CircleShape
+        ButtonGlass(
+            modifier.alpha(if (enabled) 1f else Tokens.stateDisabled).muiFocusRing(interactionSource,glassShape,invalid)
+                .clickable(interactionSource = interactionSource, indication = null, enabled = enabled, onClick = onClick),
+            shape = glassShape, grouped = LocalMuiButtonGroupShape.current != null, enabled = enabled,
+            interactions = interactionSource, hovered = hovered,
+            tint = when (variant) {
+                ButtonVariant.Default -> palette.primary
+                ButtonVariant.Destructive -> palette.destructive
+                else -> Color.Unspecified
+            },
+            preferred = when (variant) {
+                ButtonVariant.Default -> palette.primaryForeground
+                ButtonVariant.Destructive -> palette.destructiveForeground
+                ButtonVariant.Secondary -> palette.secondaryForeground
+                else -> Color.Unspecified
+            },
+            secondary = variant == ButtonVariant.Secondary,
+        ) {
+            CompositionLocalProvider(LocalMuiTextStyle provides textStyle) {
+                Box(sizeModifier,contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(gapOf(size)),content = content)
+                }
+            }
+        }
+        return
+    }
+
+    val shape = LocalMuiButtonGroupShape.current ?: RoundedCornerShape(MuiRadius.md)
+    val link = variant == ButtonVariant.Link
+    val active = hovered || pressed
+    val colorSpec = tween<Color>(150, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+    val background by animateColorAsState(when {
+        link -> palette.primary.faded()
+        !active -> palette.accent.faded()
+        isDark -> palette.accent.copy(alpha = palette.accent.alpha * .5f)
+        else -> palette.accent
+    }, colorSpec, label = "buttonBackground")
+    val foreground by animateColorAsState(when {
+        link -> palette.primary
+        active -> palette.accentForeground
+        else -> palette.foreground
+    }, colorSpec, label = "buttonForeground")
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.5f)
-            .then(if (variant == ButtonVariant.Outline) Modifier.muiElevation("xs", shape) else Modifier)
+            .alpha(if (enabled) 1f else Tokens.stateDisabled)
             .muiFocusRing(interactionSource, shape, invalid)
             .clip(shape)
             .background(background)
-            .then(if (surface.showBorder) Modifier.border(1.dp, borderColor, shape) else Modifier)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -116,6 +154,7 @@ fun MuiButton(
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
+            com.mui.glass.LocalGlassContentMotion provides true,
             LocalMuiContentColor provides foreground,
             LocalMuiTextStyle provides textStyle,
         ) {
@@ -129,92 +168,17 @@ fun MuiButton(
     }
 }
 
-/** 一档按钮的解析外观 */
-private data class ButtonSurface(
-    val background: Color,
-    val foreground: Color,
-    val borderColor: Color,
-    val showBorder: Boolean,
-)
-
-/** classical 配方：variant × 主题 × 悬停/按压 → 颜色 */
-private fun buttonSurface(
-    variant: ButtonVariant,
-    palette: MuiPalette,
-    isDark: Boolean,
-    hovered: Boolean,
-    pressed: Boolean,
-): ButtonSurface {
-    fun frac(c: Color, f: Float) = c.copy(alpha = c.alpha * f)
-    val active = hovered || pressed
-    return when (variant) {
-        ButtonVariant.Default -> ButtonSurface(
-            background = if (active) frac(palette.primary, 0.90f) else palette.primary,
-            foreground = palette.primaryForeground,
-            borderColor = Color.Transparent,
-            showBorder = false,
-        )
-        ButtonVariant.Destructive -> ButtonSurface(
-            background = if (isDark) {
-                if (active) frac(frac(palette.destructive, 0.60f), 0.90f) else frac(palette.destructive, 0.60f)
-            } else {
-                if (active) frac(palette.destructive, 0.90f) else palette.destructive
-            },
-            foreground = Color.White,
-            borderColor = Color.Transparent,
-            showBorder = false,
-        )
-        ButtonVariant.Outline -> ButtonSurface(
-            background = when {
-                isDark && active -> frac(palette.input, 0.50f)
-                isDark -> frac(palette.input, 0.30f)
-                active -> palette.accent
-                else -> palette.background
-            },
-            foreground = if (active) palette.accentForeground else palette.foreground,
-            borderColor = if (isDark) palette.input else palette.border,
-            showBorder = true,
-        )
-        ButtonVariant.Secondary -> ButtonSurface(
-            background = if (active) frac(palette.secondary, 0.80f) else palette.secondary,
-            foreground = palette.secondaryForeground,
-            borderColor = Color.Transparent,
-            showBorder = false,
-        )
-        ButtonVariant.Ghost -> ButtonSurface(
-            background = when {
-                active && isDark -> frac(palette.accent, 0.50f)
-                active -> palette.accent
-                // 无色端点必须写 accent.faded()（同色相 a=0），不能写 Color.Transparent：
-                // 后者 RGB 是黑，按下瞬间会被插值成一段灰，再收束到 accent 淡青，
-                // 看起来就是「先变灰、然后才变淡青」。详见 Color.faded() 注释。
-                else -> palette.accent.faded()
-            },
-            foreground = if (active) palette.accentForeground else palette.foreground,
-            borderColor = Color.Transparent,
-            showBorder = false,
-        )
-        ButtonVariant.Link -> ButtonSurface(
-            // 全程无背景；同样用 faded() 兜住变体切换时的插值，避免经过灰。
-            background = palette.primary.faded(),
-            foreground = palette.primary,
-            borderColor = Color.Transparent,
-            showBorder = false,
-        )
-    }
-}
-
 /** 每档的内容间距（web 的 gap-*） */
 private fun gapOf(size: ButtonSize) = when (size) {
-    ButtonSize.Xs -> 4.dp
+    ButtonSize.Xs -> Tokens.spaceUnit.dp
     ButtonSize.Sm -> 6.dp
-    else -> 8.dp
+    else -> Tokens.spaceSm.dp
 }
 
 /** 按钮文字样式：text-sm（xs 档 text-xs）+ font-medium */
 fun muiButtonTextStyle(size: ButtonSize): androidx.compose.ui.text.TextStyle =
     androidx.compose.ui.text.TextStyle(
-        fontSize = if (size == ButtonSize.Xs) 12.sp else 14.sp,
+        fontSize = if (size == ButtonSize.Xs) MuiTypography.caption else MuiTypography.body,
         fontWeight = FontWeight.Medium,
-        lineHeight = if (size == ButtonSize.Xs) 16.sp else 20.sp,
+        lineHeight = if (size == ButtonSize.Xs) MuiTypography.captionLine else MuiTypography.line,
     )

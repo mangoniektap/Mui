@@ -1,6 +1,9 @@
 package com.mui.components
 
+import com.mui.presets.CollapsePreset
+
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,7 +44,7 @@ fun MuiCollapsible(
     var contentHeight by remember { mutableIntStateOf(0) }
     val animatedHeight by animateIntAsState(
         targetValue = if (open) contentHeight else 0,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = CollapsePreset.motionCollapse),
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -58,6 +61,7 @@ fun MuiCollapsible(
             modifier = Modifier
                 .fillMaxWidth()
                 .clipToBounds()
+                .graphicsLayer { alpha = (animatedHeight.toFloat() / contentHeight.coerceAtLeast(1)).coerceIn(0f, 1f) }
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(constraints.maxWidth, animatedHeight.coerceAtMost(placeable.height)) {

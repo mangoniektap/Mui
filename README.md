@@ -18,6 +18,12 @@ Mui/
 └── kotlin/                 # Kotlin 实现
 ```
 
+## 设计令牌
+
+Web 与 Kotlin 的公共默认值维护在 [令牌源目录](web/src/styles/tokens/)。单个组件的样式和动效在[对应预设](web/src/styles/presets/)中调整。共享尺寸、交互状态和动效集中在 [system.css](web/src/styles/tokens/system.css)，基础玻璃材质在 [glass.css](web/src/styles/tokens/glass.css)。预览站的「令牌」页可以查询明暗默认值并局部试调玻璃。
+
+在仓库根目录执行 `node tools/tokens.mjs` 更新两端产物，执行 `node tools/tokens.mjs --check` 只检查差异。请将源文件、生成文件和校验清单一起提交。详见[令牌维护说明](docs/component-architecture.md#跨端令牌维护)。
+
 ## MUI 调用方自动更新规范
 
 所有 Web、Android 和桌面壳接入项目都必须在开发启动、IDE 项目同步和构建读取 MUI 前自动检查 `origin/main`。首次运行自动初始化 `libs/mui`，日常使用无需手动更新。命令行、IDE、CI 和直接启动底层构建工具的入口应共用同一套逻辑，不能只在某个包装命令中检查。

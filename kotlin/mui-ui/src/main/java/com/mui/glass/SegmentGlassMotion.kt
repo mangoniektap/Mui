@@ -1,6 +1,8 @@
 package com.mui.glass
 
-import androidx.compose.animation.core.CubicBezierEasing
+import com.mui.presets.SegmentPreset
+import com.mui.token.MuiTokens as Tokens
+
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.flow.first
@@ -10,54 +12,49 @@ import kotlin.math.abs
 internal class SegmentGlassMotion {
     var left by mutableFloatStateOf(Float.NaN)
     var stretch by mutableFloatStateOf(0f)
-    var phase by mutableFloatStateOf(0f)
-    val progress: Float get() {
-        val rest = 1f - phase
-        return 1f - rest * rest * rest * (1f + 3f * phase)
-    }
-    var sequence by mutableIntStateOf(0)
-    var released by mutableStateOf(true)
-    var cancelled by mutableStateOf(false)
+    val pressMotion = GlassPressMotion(expandMs = SegmentPreset.segmentExpand.toFloat(), releaseMs = SegmentPreset.segmentRelease.toFloat(), maxStepMs = SegmentPreset.segmentExpand.toFloat())
+    val progress get() = pressMotion.progress
     var following by mutableStateOf(false)
     var target by mutableFloatStateOf(0f)
 
-    /** 底条从中心放大 3%，补偿超出三栏基准行程的横向位移。 */
+    /** 底条从中心放大 5%，补偿超出三栏基准行程的横向位移。 */
     fun visualLeft(anchor: Float, minX: Float, maxX: Float, density: Float): Float {
         val x = if (left.isNaN()) anchor else left
         val travel = maxX - minX
-        val baseline = 108f * density
+        val baseline = SegmentPreset.segmentBaseline * density
         if (travel <= baseline) return x
-        val scale = 0.03f * (travel - baseline) / travel
+        val scale = SegmentPreset.segmentGrow * (travel - baseline) / travel
         return x + (x - (minX + maxX) / 2f) * scale * progress
     }
 
-    fun press() {
-        sequence++
-        released = false
-        cancelled = false
+    var tap by mutableStateOf(false)
+    fun press(travel: Boolean) {
+        tap = travel
+        pressMotion.press()
         following = false
         stretch = 0f
     }
 
     fun follow(x: Float) {
+        tap = false
         target = x
         following = true
     }
 
     fun release(destination: Float? = null) {
         if (destination != null) follow(destination)
-        released = true
+        pressMotion.release()
     }
 
     fun cancel() {
-        cancelled = true
+        tap = false
+        pressMotion.cancel()
         following = false
-        released = true
         stretch = 0f
     }
 }
 
-private val glide = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+private val glide = Tokens.motionGlide
 
 /** 与 Web 的 useSegmentGlassMotion 共用时序、限速和两组弹簧系数。 */
 @Composable
@@ -66,27 +63,20 @@ internal fun rememberSegmentGlassMotion(
 ): SegmentGlassMotion {
     val state = remember { SegmentGlassMotion() }
     val density = LocalDensity.current.density
-    LaunchedEffect(state.sequence, state.cancelled) {
-        if (state.sequence == 0) return@LaunchedEffect
-        fun canRelease() = state.released && (!state.following || abs(state.target - state.left) < 24f * density)
-        var expanding = !state.cancelled
-        var last = withFrameNanos { it }
+    AnimateGlassPress(state.pressMotion) {
+        !state.following || abs(state.target - state.left) < Tokens.springRelease * density
+    }
+    LaunchedEffect(state.pressMotion.sequence, state.tap) {
+        if (!state.tap) return@LaunchedEffect
+        val start = withFrameNanos { it }
         while (true) {
-            val now = withFrameNanos { it }
-            val step = minOf(34f, (now - last) / 1_000_000f) / 200f
-            last = now
-            var phase = state.phase + if (expanding) step else -step
-            if (phase >= 1f && canRelease()) {
-                phase = 2f - phase
-                expanding = false
-            }
-            state.phase = phase.coerceIn(0f, 1f)
-            if (!expanding && phase <= 0f) break
-            if (expanding && phase >= 1f) {
-                snapshotFlow { canRelease() }.first { it }
-                expanding = false
-                last = withFrameNanos { it }
-            }
+            val ms = (withFrameNanos { it } - start) / 1_000_000f
+            if (ms >= SegmentPreset.segmentTapLimit && !state.pressMotion.released) break
+            if (ms < SegmentPreset.segmentSettleDelay) continue
+            val half = SegmentPreset.segmentSettleTime / 2f
+            val t = (1f - abs(ms - SegmentPreset.segmentSettleDelay - half) / half).coerceIn(0f, 1f)
+            state.stretch = -SegmentPreset.segmentSqueeze * t * t * (3f - 2f * t)
+            if (ms >= SegmentPreset.segmentSettleDelay + SegmentPreset.segmentSettleTime) break
         }
     }
     LaunchedEffect(anchor, state.following) {
@@ -98,15 +88,15 @@ internal fun rememberSegmentGlassMotion(
         }
         val startTime = withFrameNanos { it }
         while (true) {
-            val t = ((withFrameNanos { it } - startTime) / 280_000_000f).coerceIn(0f, 1f)
+            val t = ((withFrameNanos { it } - startTime) / (SegmentPreset.segmentGlide * 1_000_000f)).coerceIn(0f, 1f)
             state.left = start + (anchor - start) * glide.transform(t)
             if (t == 1f) break
         }
     }
-    LaunchedEffect(state.following, state.sequence, minX, maxX, density, maxSpeedDp) {
+    LaunchedEffect(state.following, state.pressMotion.sequence, minX, maxX, density, maxSpeedDp) {
         if (!state.following) return@LaunchedEffect
         // 默认让长底条可在约 270ms 内跨越首尾，实例显式指定的上限优先。
-        val limit = maxSpeedDp?.times(density) ?: maxOf(440f * density, (maxX - minX) / 0.27f)
+        val limit = maxSpeedDp?.times(density) ?: maxOf(Tokens.springSpeed * density, (maxX - minX) * 1000f / Tokens.springTravel)
         var x = if (state.left.isNaN()) anchor ?: minX else state.left
         var velocity = 0f
         var strain = state.stretch
@@ -114,20 +104,20 @@ internal fun rememberSegmentGlassMotion(
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
-            var remaining = minOf(0.05f, (now - last) / 1_000_000_000f)
+            var remaining = minOf(Tokens.springMaxStep / 1000f, (now - last) / 1_000_000_000f)
             last = now
             val target = state.target.coerceIn(minX, maxX)
             while (remaining > 0f) {
-                val dt = minOf(remaining, 1f / 240f)
+                val dt = minOf(remaining, 1f / Tokens.springStepHz)
                 remaining -= dt
-                velocity = (velocity + ((target - x) * 1444f - 50f * velocity) * dt).coerceIn(-limit, limit)
+                velocity = (velocity + ((target - x) * Tokens.springFollow - Tokens.springDamping * velocity) * dt).coerceIn(-limit, limit)
                 x += velocity * dt
                 if (x < minX || x > maxX) {
                     x = x.coerceIn(minX, maxX)
                     velocity = 0f
                 }
-                val goal = 0.21f * abs(velocity) / limit
-                strainVelocity += ((goal - strain) * 1156f - 31f * strainVelocity) * dt
+                val goal = Tokens.springStrain * abs(velocity) / limit
+                strainVelocity += ((goal - strain) * Tokens.springStretch - Tokens.springStretchDamping * strainVelocity) * dt
                 strain += strainVelocity * dt
             }
             val arrived = abs(target - x) < 0.1f * density && abs(velocity) < 3f * density
@@ -135,11 +125,11 @@ internal fun rememberSegmentGlassMotion(
             state.stretch = strain
             if (arrived && abs(strain) < 0.002f && abs(strainVelocity) < 0.05f) {
                 state.stretch = 0f
-                if (state.released) {
+                if (state.pressMotion.released) {
                     state.following = false
                     break
                 }
-                snapshotFlow { state.released || state.target.coerceIn(minX, maxX) != target }.first { it }
+                snapshotFlow { state.pressMotion.released || state.target.coerceIn(minX, maxX) != target }.first { it }
                 last = withFrameNanos { it }
             }
         }

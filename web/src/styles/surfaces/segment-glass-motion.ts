@@ -1,8 +1,13 @@
+import { segmentPreset } from "../presets/values.ts"
+import { tokens as T } from "../tokens/system.ts"
 /** @file 分段玻璃的按压、限速跟随和回弹。所有位置以 CSS 像素表示。 */
 import * as React from "react"
 
+import { glassGrowth } from "./glass-environment"
+import { createGlassPressMotion } from "./glass-press-motion"
+
 export function useSegmentGlassMotion({
-  rootRef, glassRef, trackMin, trackMax, liveLens, refreshCoverage, maxSpeed = Math.max(440, (trackMax - trackMin) / 0.27),
+  rootRef, glassRef, trackMin, trackMax, liveLens, refreshCoverage, maxSpeed = Math.max(T.springSpeed, (trackMax - trackMin) * 1000 / T.springTravel),
 }: {
   rootRef: React.RefObject<HTMLElement | null>
   glassRef: React.RefObject<HTMLElement | null>
@@ -14,41 +19,26 @@ export function useSegmentGlassMotion({
 }) {
   /** 轮廓、颜色和阴影共用同一进度，不随 React 的渲染时机切换。 */
   const pressProgressRef = React.useRef(0)
-  const pointerHeld = React.useRef(false)
-  const pressFrame = React.useRef(0)
-  const pressPhase = React.useRef(0)
+  const pressMotion = React.useMemo(() => createGlassPressMotion(progress => {
+    pressProgressRef.current = progress
+    glassGrowth(rootRef.current,segmentPreset.segmentGrow*progress)
+    rootRef.current?.style.setProperty("--glass-segment-press", String(progress))
+  }, segmentPreset.segmentExpand, segmentPreset.segmentRelease, segmentPreset.segmentExpand), [rootRef])
+  const tap = React.useRef<Animation | null>(null)
+  const tapStart = React.useRef<number | null>(null)
   const followFrame = React.useRef(0)
   React.useEffect(() => () => {
-    cancelAnimationFrame(pressFrame.current)
+    tap.current?.cancel()
+    pressMotion.dispose()
     cancelAnimationFrame(followFrame.current)
-  }, [])
+  }, [pressMotion])
   const target = React.useRef(0)
   const released = React.useRef(false)
   const clampX = (x: number) => Math.min(trackMax, Math.max(trackMin, x))
 
-  /** 短按在同一条时间线上越过峰值，连点则从当前相位反向。 */
-  function animatePress(expanding: boolean) {
-    cancelAnimationFrame(pressFrame.current)
-    let last = performance.now()
-    const tick = (now: number) => {
-      const dt = Math.min(34, Math.max(0, now - last))
-      last = now
-      let phase = pressPhase.current + (expanding ? dt : -dt) / 200
-      if (phase >= 1 && !pointerHeld.current) {
-        expanding = false
-        phase = 2 - phase
-      }
-      phase = Math.min(1, Math.max(0, phase))
-      pressPhase.current = phase
-      const progress = 1 - (1 - phase) ** 3 * (1 + 3 * phase)
-      pressProgressRef.current = progress
-      rootRef.current?.style.setProperty("--glass-segment-press", String(progress))
-      if (expanding ? phase < 1 : phase > 0) pressFrame.current = requestAnimationFrame(tick)
-    }
-    pressFrame.current = requestAnimationFrame(tick)
-  }
-
   function stopFollowing() {
+    tap.current?.cancel()
+    tapStart.current = null
     cancelAnimationFrame(followFrame.current)
     followFrame.current = 0
     const glass = glassRef.current
@@ -71,28 +61,27 @@ export function useSegmentGlassMotion({
     let last = performance.now()
     const tick = (now: number) => {
       // 小步积分，低帧率下也避免弹簧过冲失控。
-      let remaining = Math.min(0.05, Math.max(0, now - last) / 1000)
+      let remaining = Math.min(T.springMaxStep / 1000, Math.max(0, now - last) / 1000)
       last = now
       while (remaining > 0) {
-        const dt = Math.min(remaining, 1 / 240)
+        const dt = Math.min(remaining, 1 / T.springStepHz)
         remaining -= dt
-        velocity += ((target.current - x) * 1444 - 50 * velocity) * dt
+        velocity += ((target.current - x) * T.springFollow - T.springDamping * velocity) * dt
         velocity = Math.max(-maxSpeed, Math.min(maxSpeed, velocity))
         x += velocity * dt
         if (x < trackMin || x > trackMax) {
           x = clampX(x)
           velocity = 0
         }
-        const strain = 0.21 * Math.abs(velocity) / maxSpeed
-        stretchVelocity += ((strain - stretch) * 1156 - 31 * stretchVelocity) * dt
+        const strain = T.springStrain * Math.abs(velocity) / maxSpeed
+        stretchVelocity += ((strain - stretch) * T.springStretch - T.springStretchDamping * stretchVelocity) * dt
         stretch += stretchVelocity * dt
       }
       const arrived = Math.abs(target.current - x) < 0.1 && Math.abs(velocity) < 3
       glass.style.setProperty("--seg-follow-x", `${arrived ? target.current : x}px`)
       if (liveLens) glass.style.setProperty("--seg-stretch", String(1 + stretch))
-      if (released.current && Math.abs(target.current - x) < 24 && pointerHeld.current) {
-        pointerHeld.current = false
-        if (pressPhase.current === 1) animatePress(false)
+      if (released.current && Math.abs(target.current - x) < T.springRelease) {
+        pressMotion.release()
       }
       followFrame.current = arrived && released.current && Math.abs(stretch) < 0.002 && Math.abs(stretchVelocity) < 0.05
         ? requestAnimationFrame(stopFollowing)
@@ -103,13 +92,14 @@ export function useSegmentGlassMotion({
 
   return {
     progress: pressProgressRef,
-    press() {
+    press(travel: boolean) {
       released.current = false
-      pointerHeld.current = true
       stopFollowing()
-      animatePress(true)
+      if (travel && liveLens) tapStart.current = performance.now()
+      pressMotion.press()
     },
     follow(x: number, baseX: number) {
+      tapStart.current = null
       target.current = x
       if (!followFrame.current) followPointer(baseX)
     },
@@ -118,13 +108,20 @@ export function useSegmentGlassMotion({
       if (destination !== undefined && followFrame.current) {
         target.current = destination
       } else {
-        pointerHeld.current = false
-        if (pressPhase.current === 1) animatePress(false)
+        pressMotion.release()
+        const elapsed = tapStart.current === null ? Infinity : performance.now() - tapStart.current
+        if (elapsed < segmentPreset.segmentTapLimit && glassRef.current) {
+          // 只在短按换段后收窄，拖拽由速度弹簧独立控制。
+          tap.current = glassRef.current.animate([
+            { "--seg-stretch": 1, easing: "ease-in-out" },
+            { "--seg-stretch": 1 - segmentPreset.segmentSqueeze, easing: "ease-in-out" },
+            { "--seg-stretch": 1 },
+          ], { delay: segmentPreset.segmentSettleDelay - elapsed, duration: segmentPreset.segmentSettleTime })
+        }
       }
     },
     cancel() {
-      pointerHeld.current = false
-      animatePress(false)
+      pressMotion.cancel()
       stopFollowing()
     },
   }

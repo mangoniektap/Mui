@@ -1,5 +1,10 @@
 package com.mui.components
 
+import com.mui.presets.ToastPreset
+import com.mui.token.MuiTokens as Tokens
+
+import com.mui.glass.InputGlassSurface
+import com.mui.glass.LocalInputColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -8,8 +13,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +105,7 @@ class MuiToastState internal constructor() {
 fun rememberMuiToastState(): MuiToastState = remember { MuiToastState() }
 
 /**
- * Toast 宿主：非聚焦 Popup 挂在顶/底，弹出消息条（bg-popover、border、lg 阴影、rounded-lg、
+ * Toast 宿主：非聚焦 Popup 挂在顶/底，弹出消息条（玻璃面板、lg 阴影、rounded-lg、
  * px-4 py-3、14sp，文案 popover-foreground），新条目靠外侧，自动关闭 + 点击关闭，
  * 进出场 = 200ms 纵向滑移 + 淡入淡出。
  * 输入：MuiToastState；输出：不拦截外部点击的浮层。
@@ -146,7 +149,7 @@ fun MuiToastHost(
     ) {
         Column(
             modifier = modifier.widthIn(max = 356.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Tokens.spaceSm.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 新条目靠外侧：顶部侧 newest-first，底部侧反转
@@ -177,22 +180,22 @@ fun MuiToastHost(
                             slideOutVertically(tween(TOAST_ANIM_MS)) { if (side == ToastSide.Top) -it else it },
                     ) {
                         val clickSource = rememberMuiInteractionSource()
-                        Row(
-                            modifier = Modifier
-                                .background(palette.popover, shape)
-                                .border(1.dp, palette.border, shape)
-                                .muiElevation("lg", shape)
-                                .clickable(
-                                    interactionSource = clickSource,
-                                    indication = null,
-                                ) { state.dismiss(item.id) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CompositionLocalProvider(LocalMuiContentColor provides palette.popoverForeground) {
-                                MuiToastIcon(item.type, palette.popoverForeground)
-                                MuiText(text = item.message, fontSize = 14.sp, lineHeight = 20.sp)
+                        InputGlassSurface(Modifier.muiElevation("lg", shape), shape, tintAlpha = ToastPreset.toastAlpha) {
+                            Row(
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = clickSource,
+                                        indication = null,
+                                    ) { state.dismiss(item.id) }
+                                    .padding(horizontal = Tokens.spaceLg.dp, vertical = Tokens.spaceMd.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Tokens.spaceSm.dp),
+                            ) {
+                                val ink = LocalInputColors.current?.ink ?: palette.popoverForeground
+                                CompositionLocalProvider(LocalMuiContentColor provides ink) {
+                                    MuiToastIcon(item.type, ink)
+                                    MuiText(text = item.message, fontSize = Tokens.typeBody.sp, lineHeight = Tokens.typeLine.sp)
+                                }
                             }
                         }
                     }

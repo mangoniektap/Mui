@@ -1,0 +1,3 @@
+[data-slot="collapsible-content"] {
+  --motion-collapse: 200ms;
+}
