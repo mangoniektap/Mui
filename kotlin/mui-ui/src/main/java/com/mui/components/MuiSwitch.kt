@@ -78,13 +78,17 @@ fun MuiSwitch(
     val motion = remember { GlassPressMotion() }
     AnimateGlassPress(motion)
     var dragging by remember { mutableStateOf(false) }
+    var dragY by remember { mutableFloatStateOf(0f) }
     var dragX by remember { mutableFloatStateOf(0f) }
     val trackW = size.trackW.dp
     val trackH = size.trackH.dp
     val travel = size.trackW - size.thumbW - SwitchInset * 2
-    val preview = ((if (isChecked) travel else 0f) + if (dragging) dragX else 0f).coerceIn(0f,travel)
+    val raw = (if (isChecked) travel else 0f) + dragX
+    val preview = raw.coerceIn(0f, travel)
     val env = rememberGlassEnvironment(.5f, connect = !disabled)
     val trackColor = switchTrackColor(env.colors.off,preview/travel,dragging)
+    // 缺少页面取样时，让透镜一次画完整轨道，避免透出第二条未折射的底色。
+    val drawTrackInLens = motion.progress > 0f && LocalGlassBackdrop.current == null
     val trackShape = RoundedCornerShape(trackH / 2)
 
     // 同 ToggleGroup：pointerInput(disabled) 的手势协程捕获的是启动那次组合的快照，
@@ -104,7 +108,7 @@ fun MuiSwitch(
             .alpha(if (disabled) Tokens.stateDisabled else 1f)
             .then(env.modifier)
             .muiElevation("xs", trackShape)
-            .background(trackColor, trackShape)
+            .then(if (drawTrackInLens) Modifier else Modifier.background(trackColor, trackShape))
             .muiFocusRing(interactionSource, trackShape, invalid)
             .semantics {
                 role = Role.Switch
@@ -139,14 +143,11 @@ fun MuiSwitch(
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (change.isConsumed) break
                             val dx = (change.position.x - down.position.x).toDp().value
-                            if (!moved && abs(dx) > DRAG_THRESHOLD_DP) {
-                                moved = true
-                                dragging = true
-                            }
-                            if (moved) {
-                                dragX = dx
-                                change.consume()
-                            }
+                            dragX = dx
+                            dragY = (change.position.y - down.position.y).toDp().value
+                            dragging = dragging || dragX != 0f || dragY != 0f
+                            if (abs(dx) > DRAG_THRESHOLD_DP) moved = true
+                            if (moved) change.consume()
                             if (!change.pressed) {
                                 released = true
                                 break
@@ -157,6 +158,7 @@ fun MuiSwitch(
                         if (released) motion.release() else motion.cancel()
                         dragging = false
                         dragX = 0f
+                        dragY = 0f
                         if (released) {
                             val next = if (moved) endX > travel / 2f else !latestIsChecked
                             if (next != latestIsChecked) commit(next)
@@ -166,6 +168,7 @@ fun MuiSwitch(
             },
         contentAlignment = Alignment.TopStart,
     ) {
-        SwitchGlass(size.thumbW,size.thumbH,size.trackW,size.trackH,trackColor,env.colors,preview,dragging,motion)
+        SwitchGlass(size.thumbW,size.thumbH,size.trackW,size.trackH,trackColor,env.colors,preview,dragging,motion,
+            excess = raw - preview, dy = dragY, drawTrackInLens = drawTrackInLens)
     }
 }

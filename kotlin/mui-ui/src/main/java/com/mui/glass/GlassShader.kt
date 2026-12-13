@@ -87,6 +87,7 @@ uniform float uDecay;
 layout(color) uniform float4 uJadeColor;
 uniform float uBody;
 uniform float uGray;
+uniform float uGrayTint;
 uniform float uGrayEdgeFade;
 layout(color) uniform float4 uGrayColor;
 layout(color) uniform float4 uBodyColor;
@@ -300,7 +301,7 @@ half4 main(float2 p) {
                 opacity = mix(opacity, float3(1.0), gleam);
             }
             sc = mix(sc, uJadeColor.rgb, uBody);
-            float grayTint = uGray * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));
+            float grayTint = uGrayTint * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));
             sc = mix(sc, uGrayColor.rgb, grayTint);
             opacity = 1.0 - (1.0 - opacity) * (1.0 - topLight) * (1.0 - bottomLight) * (1.0 - sideShade)
                 * (1.0 - uBody) * (1.0 - grayTint);
@@ -312,7 +313,9 @@ half4 main(float2 p) {
     }
 
     if (uFill > 0.5) {
-        return half4(col);
+        // 整条轨道由着色器绘制时，保留透明区域下方的玻璃阴影。
+        float4 under = float4(uShadowColor.rgb * shadowAcc, shadowAcc);
+        return half4(col + under * (1.0 - col.a));
     }
     // 影子垫底、玻璃盖上面（over 合成，premultiplied）
     float4 glass = col * (a * uAlpha);

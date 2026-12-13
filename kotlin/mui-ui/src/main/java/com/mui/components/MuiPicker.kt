@@ -5,7 +5,6 @@ import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -56,14 +55,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mui.glass.GlassBody
-import com.mui.glass.GlassLens
-import com.mui.glass.GlassShadowLevel
-import com.mui.glass.LensShape
-import com.mui.glass.paintPageBackdrop
-import com.mui.theme.LocalIsDark
+import com.mui.glass.InputGlass
+import com.mui.glass.InputGlassCapsule
+import com.mui.glass.InputGlassSurface
 import com.mui.theme.LocalMuiPalette
-import com.mui.token.MuiRadius
 import com.mui.theme.muiElevation
 import com.mui.theme.muiFocusRing
 import com.mui.theme.rememberMuiInteractionSource
@@ -128,7 +123,6 @@ fun MuiPicker(
     disabled: Boolean = false,
 ) {
     val palette = LocalMuiPalette.current
-    val isDark = LocalIsDark.current
     val scope = rememberCoroutineScope()
     val interactionSource = rememberMuiInteractionSource()
 
@@ -200,19 +194,10 @@ fun MuiPicker(
     val latestMoveTo by rememberUpdatedState<(Float) -> Unit> { moveTo(it) }
 
     Box(modifier = modifier) {
-        // 触发器：h-9 圆角 md 描边；展开时隐形但保留占位（轮盘中心对准它）
-        Box(
-            Modifier
+        InputGlass(
+            modifier = Modifier
                 .alpha(if (open) 0f else 1f)
-                .muiFocusRing(interactionSource, RoundedCornerShape(MuiRadius.md))
-                .clip(RoundedCornerShape(MuiRadius.md))
-                .background(
-                    if (isDark) {
-                        palette.input.copy(alpha = palette.input.alpha * 0.30f)
-                    } else Color.Transparent
-                )
-                .border(1.dp, palette.input, RoundedCornerShape(MuiRadius.md))
-                .muiElevation("xs", RoundedCornerShape(MuiRadius.md))
+                .muiFocusRing(interactionSource, InputGlassCapsule)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -222,7 +207,6 @@ fun MuiPicker(
                     open = !open
                 }
                 .alpha(if (disabled) 0.5f else 1f)
-                .padding(horizontal = 12.dp)
                 .height(36.dp)
                 .onSizeChanged { triggerSize = it }
                 .onGloballyPositioned {
@@ -232,9 +216,11 @@ fun MuiPicker(
                     if (open && (p - openAtPos).getDistance() > 1f) open = false
                     triggerPos = p
                 },
-            contentAlignment = Alignment.CenterStart,
+            interactionSource = interactionSource,
+            enabled = !disabled && values.isNotEmpty(),
+            shape = InputGlassCapsule,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 MuiText(text = if (values.isNotEmpty()) label(current) else "—")
                 if (unit != null) {
                     MuiText(
@@ -283,10 +269,8 @@ fun MuiPicker(
             Box(
                 Modifier
                     .size(PICKER_WHEEL_W.dp, wheelH)
-                    .clip(wheelShape)
-                    .background(palette.popover)
-                    .border(1.dp, palette.border, wheelShape)
                     .muiElevation("lg", wheelShape)
+                    .clip(wheelShape)
                     .pointerInput(values.size, maxScroll) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -330,30 +314,13 @@ fun MuiPicker(
                         }
                     },
             ) {
-                // 选中条：gray 档玻璃，背面取转盘自己的 popover 底色
-                Box(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .offset(y = PICKER_CENTER.dp)
-                        .size(PICKER_WHEEL_W.dp, PICKER_ITEM_H.dp)
-                ) {
-                    GlassLens(
-                        modifier = Modifier.matchParentSize(),
-                        body = GlassBody.GRAY,
-                        shadow = GlassShadowLevel.NONE,
-                        shapes = listOf(
-                            LensShape(
-                                cx = PICKER_WHEEL_W / 2f,
-                                cy = PICKER_ITEM_H / 2f,
-                                hw = PICKER_WHEEL_W / 2f,
-                                hh = PICKER_ITEM_H / 2f,
-                                radius = PICKER_ITEM_H / 2f,
-                            )
-                        ),
-                    ) {
-                        paintPageBackdrop(palette.popover)
-                    }
-                }
+                InputGlassSurface(Modifier.matchParentSize(), shape = wheelShape) {}
+                InputGlassSurface(
+                    Modifier.align(Alignment.TopCenter).offset(y = PICKER_CENTER.dp)
+                        .size((PICKER_WHEEL_W - 8f).dp, PICKER_ITEM_H.dp)
+                        .background(palette.primary.copy(alpha = .1f), InputGlassCapsule),
+                    shape = InputGlassCapsule, tintAlpha = .18f,
+                ) {}
 
                 // 数字槽（只有数字在滚）+ 单位钉在右侧不动
                 Row(
@@ -411,13 +378,13 @@ fun MuiPicker(
                     Modifier
                         .align(Alignment.TopCenter)
                         .size(PICKER_WHEEL_W.dp, fadeH)
-                        .background(Brush.verticalGradient(listOf(palette.popover, Color.Transparent))),
+                        .background(Brush.verticalGradient(listOf(palette.popover.copy(alpha = .35f), Color.Transparent))),
                 )
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .size(PICKER_WHEEL_W.dp, fadeH)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, palette.popover))),
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, palette.popover.copy(alpha = .35f)))),
                 )
 
                 // 关闭钮：mask 之外（不会被渐隐一起淡掉）

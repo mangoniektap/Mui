@@ -6,9 +6,9 @@ d113c26a34313ce522d6c4bbed9f643dc7a4a08a25a6eba13d2c1bea82e9d1ab  web/src/styles
 96ebabf74c018c4e7089fb8fdba0f9000268c181f8b675fab8b6b0d56ca79c77  web/src/styles/tokens/typography.css
 ec3ea94192efff9a5b22d1c8f8f4fc2459e680f9e65c124c9f88cb0cce5c5856  web/src/styles/tokens/system.css
 f03e73c2abda78aa4125397c76f671fada3feffccac305ecac8e0b97ca974d90  web/src/styles/presets/button.css
-56ac91eb818033306eabab520bd6186139bddc17f4a6eb91e0c09dc428a27fe0  web/src/styles/presets/segment.css
+c8bdd0243c7bbf670b05835877a27b3277ae9501b17f0372f69fba067355f615  web/src/styles/presets/segment.css
 7e4ae4e1552b550b7b5da77dc2010ff6491ad2b9c24729e51c143e4a93fea8c2  web/src/styles/presets/input.css
-71401d398e129f1ca6fc201e0470e44d4ffd6a74b090992e451b61af9ef5576a  web/src/styles/presets/switch.css
+1e3d3196dc1082f8b4905eb449cc1f79cf506e5aeeaac6060861f1ea46f1defa  web/src/styles/presets/switch.css
 d4dae3f42ac606a78a5b73207aafc8c38740e9410038d5d9dca19ad42727f3a7  web/src/styles/presets/slider.css
 42bceb8bbb7c6b05cfad5bf804aca8f48a4ff8359ebf80f2eb995a2e8b9bd677  web/src/styles/presets/toast.css
 6905507be684081b523a32fa724102f76c67327ade39130911519bce34a915ad  web/src/styles/presets/collapse.css
@@ -20,6 +20,6 @@ b05c91c5c7f9bf63ff8c3e0044c0d1e680b56e89c3ea4fec06c69171581fc615  kotlin/mui-ui/
 c26c84efa0b990e9035ad62340586ba03ccf986287f78d62b0596b380447b9be  kotlin/mui-ui/src/main/java/com/mui/glass/GlassTokens.kt
 b004fc6fae3104623a754d001770939be24d6d2a142d94076c1de92fed51a3b6  kotlin/mui-ui/src/main/java/com/mui/token/MuiTokens.kt
 b74cc763153eb18020be495e11c49f2e475dc24853519b62ee275a81a01abea1  web/src/styles/tokens/system.ts
-4847a6798b573b20efc80e5168e968ae17d3edd1e54cf937119b0ec78c88cf93  web/src/styles/presets/values.ts
-d49b33c7ecde2f22836ef2161965870e5e4cc35cde2df257a79e57fdf4e15983  kotlin/mui-ui/src/main/java/com/mui/presets/ComponentPresets.kt
+fd00aee553db8d981a687a124e4b4cee163bd717c0ef93023bd93a80f6d456b6  web/src/styles/presets/values.ts
+79fb54377b79cf0510fdf0dfeda6c99176adc62af21a2dfa2cee3db875e0d453  kotlin/mui-ui/src/main/java/com/mui/presets/ComponentPresets.kt
 e81e98784099b5d95ad631427fb2a9e9abff0329d2758d84b84f8a9d2dd04d50  web/src/styles/tokens/catalog.ts

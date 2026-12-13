@@ -1,9 +1,20 @@
-import { glassMaterial } from "../src/styles/surfaces/glass-material.ts"
+import { glassMaterial, grayBlend } from "../src/styles/surfaces/glass-material.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { glassBridge, tension } from "../src/styles/surfaces/glass-tension.ts"
 import { luminance,legible } from "../src/styles/surfaces/glass-color.ts"
 import { createGlassPressMotion } from "../src/styles/surfaces/glass-press-motion.ts"
+
+test("gray tint fades without a mid-transition opacity spike", () => {
+  for (const restAlpha of [0, .105, .14, .5, 1]) {
+    for (let i = 0; i <= 100; i++) {
+      const gray = i / 100
+      const { alpha, tint } = grayBlend(gray, restAlpha)
+      assert.ok(Math.abs(alpha * tint - gray * restAlpha) < 1e-9)
+      assert.ok(Math.abs(alpha * (1 - tint) - (1 - gray)) < 1e-9)
+    }
+  }
+})
 
 test("edge distance, continuous neck and clamp", () => {
   assert.equal(tension(8,36),null)

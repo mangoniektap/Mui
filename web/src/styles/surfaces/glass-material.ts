@@ -1,3 +1,10 @@
+/** 两个端点按预乘透明度混合，避免灰色权重与整层透明度相乘后在中途变深。 */
+export function grayBlend(gray: number, restAlpha: number) {
+  const contribution = gray * restAlpha;
+  const alpha = (1 - gray) + contribution;
+  return { alpha, tint: alpha > 0 ? contribution / alpha : 0 };
+}
+
 /** 两条独立通道均为零时是透明玻璃。灰态和玉态各自直接过渡到透明。 */
 export function glassMaterial(
   restBody: "jade" | "gray", pressed: boolean, bodyProgress?: number | string, jadeColor?: string,

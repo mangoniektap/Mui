@@ -67,7 +67,8 @@
 .segment-glass-track[data-direct-ink]::before {
   clip-path: var(--seg-rail-clip);
 }
-.segment-glass-track::before {
+.segment-glass-track::before,
+.segment-glass-track[data-direct-ink]::after {
   content: "";
   position: absolute;
   inset: 1px -1px;
@@ -80,4 +81,12 @@
   backdrop-filter: blur(var(--segment-blur));
   scale: calc(1 + var(--segment-grow) * var(--segment-press));
   pointer-events: none;
+}
+.segment-glass-track[data-direct-ink]::after {
+  clip-path: var(--seg-rail-inner);
+  border-color: transparent;
+  box-shadow: none;
+  /* 收缩底色轮廓，压缩后的描边由透镜单独绘制。 */
+  scale: none;
+  transform: var(--seg-rail-transform);
 }

@@ -342,7 +342,11 @@ internal fun GlassLens(
                 shader.setFloatUniform("uGray", grayOpacity)
                 shader.setFloatUniform("uGrayEdgeFade", GlassTokens.grayEdgeFade.coerceIn(0f, 1f))
                 shader.setColorUniform("uGrayColor", (optics?.restTint ?: glassPalette.grayColor).toArgb())
-                shader.setFloatUniform("uAlpha", 1f - (1f - (optics?.restAlpha ?: GlassTokens.grayAlpha)) * grayOpacity)
+                // 与 Web 一致，灰色按预乘透明度混合，光学效果仍沿用原始进度。
+                val grayContribution = grayOpacity * (optics?.restAlpha ?: GlassTokens.grayAlpha)
+                val layerAlpha = (1f - grayOpacity) + grayContribution
+                shader.setFloatUniform("uGrayTint", if (layerAlpha > 0f) grayContribution / layerAlpha else 0f)
+                shader.setFloatUniform("uAlpha", layerAlpha)
                 shader.setColorUniform("uBodyColor", glassPalette.bodyColor.toArgb())
                 shader.setFloatUniform("uBodyShade", optics?.bodyShade ?: GlassTokens.bodyShade)
                 shader.setFloatUniform("uBodyPeak", optics?.bodyPeak ?: GlassTokens.bodyPeak)

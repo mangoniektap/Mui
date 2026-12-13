@@ -86,7 +86,10 @@ internal class SegmentTrack(
     fun refract(scope: DrawScope, offset: Offset, bounds: Size, progress: Float) {
         if (source?.origin == null) return
         val margin = scope.sampleMargin(bounds)
-        scope.translate(offset.x, offset.y) { paint(this, bounds, progress, true, margin) }
+        // 纵向压缩由着色器处理。横向以玻璃中心为原点，保留首尾圆弧。
+        scope.scale(1f - SegmentCompression * progress, 1f, scope.center) {
+            translate(offset.x, offset.y) { paint(this, bounds, progress, true, margin) }
+        }
     }
 
     private fun paint(scope: DrawScope, bounds: Size, progress: Float, ready: Boolean, margin: Int) = with(scope) {

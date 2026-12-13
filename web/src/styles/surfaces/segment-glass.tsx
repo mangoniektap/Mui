@@ -65,13 +65,19 @@ export function SegmentGlass({
         const r = root.getBoundingClientRect()
         const scale = 1 + segmentPreset.segmentGrow * pressProgressRef.current
         const cx = r.width / 2 + ((outline.left + outline.right - r.left - r.right) / 2) / scale
-        const cy = (r.height - 4) / 2
-        const rx = outline.radiusX / scale
-        const ry = outline.radiusY / scale
-        const dx = width / (2 * scale) - rx
+        const cy = (r.height - 4) / 2 + (outline.top + outline.bottom - r.top - r.bottom) / (2 * scale)
+        const hole = (zoom: number) => {
+          const rx = outline.radiusX / zoom
+          const ry = outline.radiusY / zoom
+          const dx = width / (2 * zoom) - rx
+          return `M${cx-dx} ${cy-ry}H${cx+dx}A${rx} ${ry} 0 0 1 ${cx+dx} ${cy+ry}H${cx-dx}A${rx} ${ry} 0 0 1 ${cx-dx} ${cy-ry}Z`
+        }
         const outer = `M-16 -16H${r.width+16}V${r.height+16}H-16Z`
-        const hole = `M${cx-dx} ${cy-ry}H${cx+dx}A${rx} ${ry} 0 0 1 ${cx+dx} ${cy+ry}H${cx-dx}A${rx} ${ry} 0 0 1 ${cx-dx} ${cy-ry}Z`
-        root.style.setProperty("--seg-rail-clip", `path(evenodd,"${outer}${hole}")`)
+        root.style.setProperty("--seg-rail-clip", `path(evenodd,"${outer}${hole(scale)}")`)
+        // 以透镜中心压缩内层底色，反算裁剪半径，让内外两层沿同一轮廓相接。
+        const inner = scale * (1 - SEGMENT_COMPRESSION * pressProgressRef.current)
+        root.style.setProperty("--seg-rail-inner", `path("${hole(inner)}")`)
+        root.style.setProperty("--seg-rail-transform", `translate(${(cx-r.width/2)*(scale-inner)}px, ${(cy-(r.height-4)/2)*(scale-inner)}px) scale(${inner})`)
       }
       glass.style.setProperty("--seg-highlight-width", `${width}px`)
       glass.style.setProperty("--seg-highlight-height", `${height}px`)
@@ -144,11 +150,14 @@ export function SegmentGlass({
     const progress = pressProgressRef.current
     const scale = 1 - SEGMENT_COMPRESSION * progress
     const railScale = 1 + segmentPreset.segmentGrow * progress
-    const railWidth = r.width * railScale
+    const railWidth = r.width * railScale * scale
     const railHeight = (r.height - 4) * railScale * scale
     ctx.save()
     ctx.beginPath()
-    ctx.roundRect(r.left + (r.width - railWidth) / 2, y - railHeight / 2,
+    const x = g.left + g.width / 2
+    const left = x + (r.left + r.width / 2 - x) * scale - railWidth / 2
+    const top = y + (r.top + r.height / 2 - y) * scale - railHeight / 2
+    ctx.roundRect(left, top,
       railWidth, railHeight, railHeight / 2)
     ctx.strokeStyle = getComputedStyle(root, "::before").borderTopColor
     ctx.lineWidth = 1
@@ -161,7 +170,7 @@ export function SegmentGlass({
   const insetY = Math.round(box.h * 0.06)
   const insetX = Math.max(0, insetY - 2)
   // 实时折射图需要异步解码。按压时复用展开尺寸的图，让合成层连续缩放。
-  // 以三栏图文组的 108px 行程为基准，补偿长底条按压放大 3% 后额外伸出的部分。
+  // 以三栏图文组的 108px 行程为基准，补偿长底条按压放大 5% 后额外伸出的部分。
   const travel = trackMax - trackMin
   const extraScale = travel > segmentPreset.segmentBaseline && liveLens ? segmentPreset.segmentGrow * (travel - segmentPreset.segmentBaseline) / travel : 0
   const position = liveLens ? "var(--seg-follow-x, var(--seg-anchor-x))" : `var(--seg-follow-x, ${glassLeft}px)`
@@ -177,8 +186,8 @@ export function SegmentGlass({
         {
           "--seg-anchor-x": `${glassLeft}px`,
           translate: extraScale
-            ? `calc(${position} + (${position} - ${(trackMin + trackMax) / 2}px) * ${extraScale} * var(--glass-segment-press, 0)) ${box.y}px`
-            : `${position} ${box.y}px`,
+            ? `calc(${position} + (${position} - ${(trackMin + trackMax) / 2}px) * ${extraScale} * var(--glass-segment-press, 0)) calc(${box.y}px + var(--seg-pull-y, 0px))`
+            : `${position} calc(${box.y}px + var(--seg-pull-y, 0px))`,
           width: box.w,
           height: box.h,
           transition: `var(--seg-transition, ${liveLens ? GLIDE : stableGlass ? STABLE_BACKDROP_GLIDE : "translate 280ms cubic-bezier(.32,.72,0,1)"})`,

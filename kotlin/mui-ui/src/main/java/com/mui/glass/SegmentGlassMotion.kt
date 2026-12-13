@@ -15,6 +15,8 @@ internal class SegmentGlassMotion {
     val pressMotion = GlassPressMotion(expandMs = SegmentPreset.segmentExpand.toFloat(), releaseMs = SegmentPreset.segmentRelease.toFloat(), maxStepMs = SegmentPreset.segmentExpand.toFloat())
     val progress get() = pressMotion.progress
     var following by mutableStateOf(false)
+    var pullY by mutableFloatStateOf(0f)
+    var targetY by mutableFloatStateOf(0f)
     var target by mutableFloatStateOf(0f)
 
     /** 底条从中心放大 5%，补偿超出三栏基准行程的横向位移。 */
@@ -32,10 +34,13 @@ internal class SegmentGlassMotion {
         tap = travel
         pressMotion.press()
         following = false
+        pullY = 0f
+        targetY = 0f
         stretch = 0f
     }
 
-    fun follow(x: Float) {
+    fun follow(x: Float, dy: Float = 0f) {
+        targetY = dy
         tap = false
         target = x
         following = true
@@ -50,6 +55,8 @@ internal class SegmentGlassMotion {
         tap = false
         pressMotion.cancel()
         following = false
+        pullY = 0f
+        targetY = 0f
         stretch = 0f
     }
 }
@@ -98,7 +105,9 @@ internal fun rememberSegmentGlassMotion(
         // 默认让长底条可在约 270ms 内跨越首尾，实例显式指定的上限优先。
         val limit = maxSpeedDp?.times(density) ?: maxOf(Tokens.springSpeed * density, (maxX - minX) * 1000f / Tokens.springTravel)
         var x = if (state.left.isNaN()) anchor ?: minX else state.left
+        val edgeLimit = SegmentPreset.segmentOverdrag * density
         var velocity = 0f
+        var vy = 0f
         var strain = state.stretch
         var strainVelocity = 0f
         var last = withFrameNanos { it }
@@ -106,30 +115,35 @@ internal fun rememberSegmentGlassMotion(
             val now = withFrameNanos { it }
             var remaining = minOf(Tokens.springMaxStep / 1000f, (now - last) / 1_000_000_000f)
             last = now
-            val target = state.target.coerceIn(minX, maxX)
+            val raw = state.target
+            val dy = state.targetY
+            val edge = raw.coerceIn(minX, maxX)
+            val target = edge + edgeLimit * kotlin.math.tanh((raw - edge) / (2f * edgeLimit))
+            val targetY = edgeLimit / 2f * kotlin.math.tanh(dy / edgeLimit)
+            val pull = (abs(target - edge) - abs(targetY)) * SegmentPreset.segmentGrow / edgeLimit
             while (remaining > 0f) {
                 val dt = minOf(remaining, 1f / Tokens.springStepHz)
                 remaining -= dt
                 velocity = (velocity + ((target - x) * Tokens.springFollow - Tokens.springDamping * velocity) * dt).coerceIn(-limit, limit)
                 x += velocity * dt
-                if (x < minX || x > maxX) {
-                    x = x.coerceIn(minX, maxX)
-                    velocity = 0f
-                }
-                val goal = Tokens.springStrain * abs(velocity) / limit
+                vy += ((targetY - state.pullY) * Tokens.springFollow - Tokens.springDamping * vy) * dt
+                state.pullY += vy * dt
+                val goal = Tokens.springStrain * abs(velocity) / limit + pull
                 strainVelocity += ((goal - strain) * Tokens.springStretch - Tokens.springStretchDamping * strainVelocity) * dt
                 strain += strainVelocity * dt
             }
-            val arrived = abs(target - x) < 0.1f * density && abs(velocity) < 3f * density
+            val arrived = abs(target - x) < 0.1f * density && abs(velocity) < 3f * density &&
+                abs(targetY - state.pullY) < 0.1f * density && abs(vy) < 3f * density
+            if (arrived) state.pullY = targetY
             state.left = if (arrived) target else x
             state.stretch = strain
-            if (arrived && abs(strain) < 0.002f && abs(strainVelocity) < 0.05f) {
-                state.stretch = 0f
+            if (arrived && abs(strain - pull) < 0.002f && abs(strainVelocity) < 0.05f) {
+                state.stretch = pull
                 if (state.pressMotion.released) {
                     state.following = false
                     break
                 }
-                snapshotFlow { state.pressMotion.released || state.target.coerceIn(minX, maxX) != target }.first { it }
+                snapshotFlow { state.pressMotion.released || state.target != raw || state.targetY != dy }.first { it }
                 last = withFrameNanos { it }
             }
         }

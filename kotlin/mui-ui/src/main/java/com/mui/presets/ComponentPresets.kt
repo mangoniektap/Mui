@@ -27,6 +27,7 @@ internal object SegmentPreset {
     const val segmentSettleDelay = 220
     const val segmentSettleTime = 200
     const val segmentSqueeze = 0.09f
+    const val segmentOverdrag = 8f
     const val segmentBaseline = 108f
     const val segmentIconWidth = 74f
     const val segmentGrow = 0.05f
@@ -67,6 +68,7 @@ internal object InputPreset {
 
 internal object SwitchPreset {
     val motionSwitch = CubicBezierEasing(0.22f, 0.8f, 0.22f, 1f)
+    const val switchOverdrag = 3f
     const val switchInset = 1.5f
     const val switchGrow = 0.14f
     const val switchBand = 0.48f

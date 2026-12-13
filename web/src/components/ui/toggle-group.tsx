@@ -174,7 +174,7 @@ function ToggleGroup({
   const marginRef = React.useRef(0)
   /** 每个段的盒子（相对 Root 的 padding box）：玻璃按它摆位、也按它吸附 */
   const [segs, setSegs] = React.useState<SegBox[]>([])
-  const drag = React.useRef<{ id: number; x0: number; baseX: number; w: number; moved: boolean } | null>(null)
+  const drag = React.useRef<{ id: number; x0: number; y0: number; baseX: number; w: number; moved: boolean } | null>(null)
   /** 按下预览的段号，不改变已提交值。 */
   const [pending, setPending] = React.useState<number | null>(null)
   /** 拖动结束浏览器会补发一次 click，先拦下来（提交那一发自己放行） */
@@ -353,16 +353,16 @@ function ToggleGroup({
     const index = segs.findIndex(s => s.x === el.offsetLeft)
     if (index >= 0) setPending(index)
     // 以按下的段为基准计算目标位置。
-    drag.current = { id: e.pointerId, x0: e.clientX, baseX: el.offsetLeft, w: el.offsetWidth, moved: false }
+    drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, baseX: el.offsetLeft, w: el.offsetWidth, moved: false }
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.x0
-    if (!d.moved && Math.abs(dx) <= 3) return
-    d.moved = true
-    glassMotion.follow(clampX(d.baseX + dx), d.baseX)
+    const dy = e.clientY - d.y0
+    if (Math.abs(dx) > 3) d.moved = true
+    glassMotion.follow(d.baseX + dx, d.baseX, dy)
   }
 
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
@@ -371,7 +371,7 @@ function ToggleGroup({
     drag.current = null
     setPending(null)
     if (!d?.moved) {
-      glassMotion.release()
+      glassMotion.release(d.baseX)
       return
     }
     swallow.current = true

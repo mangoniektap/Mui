@@ -34,7 +34,8 @@ export function useSegmentGlassMotion({
   }, [pressMotion])
   const target = React.useRef(0)
   const released = React.useRef(false)
-  const clampX = (x: number) => Math.min(trackMax, Math.max(trackMin, x))
+  const limit = segmentPreset.segmentOverdrag
+  const pullY = React.useRef(0)
 
   function stopFollowing() {
     tap.current?.cancel()
@@ -42,6 +43,8 @@ export function useSegmentGlassMotion({
     cancelAnimationFrame(followFrame.current)
     followFrame.current = 0
     const glass = glassRef.current
+    pullY.current = 0
+    glass?.style.removeProperty("--seg-pull-y")
     glass?.style.removeProperty("--seg-follow-x")
     glass?.style.removeProperty("--seg-stretch")
     glass?.style.removeProperty("--seg-transition")
@@ -52,7 +55,10 @@ export function useSegmentGlassMotion({
   function followPointer(baseX: number) {
     const glass = glassRef.current
     if (!glass) return
-    let x = parseFloat(getComputedStyle(glass).translate) || baseX
+    const style = getComputedStyle(glass)
+    let x = parseFloat(style.getPropertyValue("--seg-anchor-x") || style.translate) || baseX
+    let y = 0
+    let vy = 0
     let velocity = 0
     let stretch = 0
     let stretchVelocity = 0
@@ -63,21 +69,23 @@ export function useSegmentGlassMotion({
       // 小步积分，低帧率下也避免弹簧过冲失控。
       let remaining = Math.min(T.springMaxStep / 1000, Math.max(0, now - last) / 1000)
       last = now
+      const excess = Math.max(0, target.current - trackMax, trackMin - target.current)
+      const pull = (excess - Math.abs(pullY.current)) * segmentPreset.segmentGrow / limit
       while (remaining > 0) {
         const dt = Math.min(remaining, 1 / T.springStepHz)
         remaining -= dt
         velocity += ((target.current - x) * T.springFollow - T.springDamping * velocity) * dt
         velocity = Math.max(-maxSpeed, Math.min(maxSpeed, velocity))
         x += velocity * dt
-        if (x < trackMin || x > trackMax) {
-          x = clampX(x)
-          velocity = 0
-        }
-        const strain = T.springStrain * Math.abs(velocity) / maxSpeed
+        vy += ((pullY.current - y) * T.springFollow - T.springDamping * vy) * dt
+        y += vy * dt
+        const strain = T.springStrain * Math.abs(velocity) / maxSpeed + pull
         stretchVelocity += ((strain - stretch) * T.springStretch - T.springStretchDamping * stretchVelocity) * dt
         stretch += stretchVelocity * dt
       }
-      const arrived = Math.abs(target.current - x) < 0.1 && Math.abs(velocity) < 3
+      glass.style.setProperty("--seg-pull-y", y + "px")
+      const arrived = Math.abs(target.current - x) < 0.1 && Math.abs(velocity) < 3 &&
+        Math.abs(y - pullY.current) < 0.1 && Math.abs(vy) < 3
       glass.style.setProperty("--seg-follow-x", `${arrived ? target.current : x}px`)
       if (liveLens) glass.style.setProperty("--seg-stretch", String(1 + stretch))
       if (released.current && Math.abs(target.current - x) < T.springRelease) {
@@ -98,13 +106,17 @@ export function useSegmentGlassMotion({
       if (travel && liveLens) tapStart.current = performance.now()
       pressMotion.press()
     },
-    follow(x: number, baseX: number) {
+    follow(x: number, baseX: number, dy: number) {
+      if (!followFrame.current && x === baseX && dy === 0) return
       tapStart.current = null
-      target.current = x
+      const edge = Math.min(trackMax, Math.max(trackMin, x))
+      target.current = edge + limit * Math.tanh((x - edge) / (2 * limit))
+      pullY.current = limit / 2 * Math.tanh(dy / limit)
       if (!followFrame.current) followPointer(baseX)
     },
     release(destination?: number) {
       released.current = true
+      pullY.current = 0
       if (destination !== undefined && followFrame.current) {
         target.current = destination
       } else {

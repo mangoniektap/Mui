@@ -6,6 +6,7 @@
   --segment-settle-delay: 220ms;
   --segment-settle-time: 200ms;
   --segment-squeeze: 0.09;
+  --segment-overdrag: 8px;
   --segment-baseline: 108px;
   --segment-icon-width: 74px;
   --segment-grow: 0.05;

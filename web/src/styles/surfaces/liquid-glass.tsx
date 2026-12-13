@@ -1,7 +1,7 @@
 import { tokens as T } from "../tokens/system.ts";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
-import { glassMaterial } from "./glass-material";
+import { glassMaterial, grayBlend } from "./glass-material";
 import { cn } from "@/lib/utils";
 import { useBackdropGlass } from "@/styles/surfaces/backdrop-glass";
 
@@ -88,6 +88,7 @@ uniform float uDecay; // --glass-lens-decay   斜面归零位置：0.5 = 顶/底
 uniform vec3 uJadeColor;
 uniform float uBody; // 玉白权重 0..1（本体档位 0→1 段）
 uniform float uGray; // 平灰权重 0..1（本体档位 1→2 段）：满灰时把全部光学关掉
+uniform float uGrayTint;
 uniform vec3 uGrayColor; // --glass-gray-color 平灰档的灰（亮/暗两套对基线等距）
 uniform float uGrayEdgeFade; // --glass-gray-edge-fade 平灰从轮廓向中心的衰减量
 uniform vec3 uBodyColor; // --glass-body-color 灰本体的颜色
@@ -364,7 +365,7 @@ void main() {
     sc = mix(sc, uJadeColor, uBody);
 
     // ⑥ 平灰档：以轮廓深度控制雾度，保留边缘的层次，中央让出页面背景。
-    float grayTint = uGray * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));
+    float grayTint = uGrayTint * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));
     sc = mix(sc, uGrayColor, grayTint);
     opacity = 1.0 - (1.0 - opacity) * (1.0 - uBody) * (1.0 - grayTint);
 
@@ -810,7 +811,7 @@ function RenderGlassLens({
       "uTex", "uInk", "uHasInk", "uInkBase", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
       "uBendBand", "uArcSpread", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
       "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
-      "uGray", "uGrayColor", "uGrayEdgeFade",
+      "uGray", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
       "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
       "uDpr", "uFill", "uAlpha", "uClear",
       "uBrowserBackdrop", "uStableBackdrop", "uLiveBackdrop", "uDisplacementChannel", "uDisplacementScale", "uDisplacementEdgeJoin",
@@ -1097,8 +1098,9 @@ function RenderGlassLens({
     gl.uniform1f(u.uGrayEdgeFade, Math.min(1, Math.max(0, num("--glass-gray-edge-fade"))));
     // 平灰档的不透明度：整块玻璃（含它盖住的 DOM）按这个比例与背面混合。
     // 压到 0.5 上下 ⇒ 底下的字透得出来，磨砂玻璃才是"透明"的而不是一块板。
-    const grayAlpha = num("--glass-gray-alpha", 0.5);
-    gl.uniform1f(u.uAlpha, 1 - (1 - grayAlpha) * gray);
+    const blend = grayBlend(gray, num("--glass-gray-alpha", 0.5));
+    gl.uniform1f(u.uGrayTint, blend.tint);
+    gl.uniform1f(u.uAlpha, blend.alpha);
     gl.uniform1f(u.uClear, num("--glass-clear", 0));
     gl.uniform3fv(u.uBodyColor, color("--glass-body-color", "oklch(0.55 0 0)"));
     gl.uniform1f(u.uBodyShade, num("--glass-body-shade", 0.24));

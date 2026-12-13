@@ -5,13 +5,13 @@ import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { classicalFocusRing } from "@/styles/surfaces/classical"
-import { GlassLens, paintPageBackdrop } from "@/styles/surfaces/liquid-glass"
+import { InputGlass, inputGlassHost, inputGlassPanelHost } from "@/styles/surfaces/input-glass"
 
 /**
  * 转盘选择器：调用方只给**数值范围 + 单位**，组件自己铺出整条刻度。
  *
  * 交互：鼠标滚轮 + 按住上下拖；松手（或滚轮停 140ms）吸附到最近一档。
- * 中间那条是 gray 档玻璃，只当"选中框"，pointer-events-none，指针直接穿透。
+ * 中间那条是 胶囊玻璃，只当"选中框"，pointer-events-none，指针直接穿透。
  * 项沿圆周排布（sin 定位置、cos 定大小与淡出、rotateX 做倾斜），像真的滚轮 ——
  * 但圆只是视觉：刻度列表是直的、两端不循环，转过侧面的档（|θ| ≥ π/2）不画。
  */
@@ -25,8 +25,6 @@ const VISIBLE = 5
  * 要跟着 ITEM_H / VISIBLE 一起调。
  */
 const RADIUS = 64
-/** 轮盘的固定宽度：触发器和轮盘都按它来，宽度是确定的就不用再量 */
-const WHEEL_W = 160
 /** 中心档的顶部位置（相对容器）：由上面两个常量推出，别在渲染里重算 */
 const CENTER = (VISIBLE * ITEM_H - ITEM_H) / 2
 /** 吸附动画时长（缓出三次，比按压那条更长：滚动要"落定"的感觉） */
@@ -101,7 +99,7 @@ function Picker({
   scrollRef.current = scroll
 
   const rootRef = React.useRef<HTMLDivElement>(null)
-  /** 轮盘容器：滚轮的原生监听挂它上面，玻璃条的背面也取它那层的背景 */
+  /** 轮盘容器负责接收原生滚轮事件 */
   const wheelRef = React.useRef<HTMLDivElement>(null)
   const cancelRef = React.useRef<(() => void) | null>(null)
   const dragRef = React.useRef<{ y0: number; s0: number } | null>(null)
@@ -190,13 +188,15 @@ function Picker({
         disabled={disabled}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex h-9 items-center gap-1 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none dark:bg-input/30",
+          inputGlassHost,
+          "inline-flex h-9 items-center gap-1 rounded-full px-3 text-sm outline-none",
           classicalFocusRing,
           "disabled:pointer-events-none disabled:opacity-50",
           // 展开时它被轮盘盖住（轮盘中心就是它的中心），所以让它隐形但保留占位
           open && "invisible"
         )}
       >
+        <InputGlass />
         <span className="whitespace-nowrap tabular-nums">
           {values.length ? label(current) : "—"}
           {unit ? <span className="ml-1 text-muted-foreground">{unit}</span> : null}
@@ -208,13 +208,14 @@ function Picker({
           ref={wheelRef}
           // 中心对准原方框：当前值留在原来那个位置，上下各自长出其它档。
           // 用 translate 属性（不是 transform）居中，这样容器的 animate-in 缩放不会把它顶掉。
-          className="absolute top-1/2 left-1/2 z-50 w-40 -translate-x-1/2 -translate-y-1/2 animate-in overflow-hidden rounded-2xl border bg-popover shadow-lg fade-in-0 zoom-in-95 select-none duration-150"
+          className={cn(inputGlassPanelHost, "absolute top-1/2 left-1/2 z-50 w-40 -translate-x-1/2 -translate-y-1/2 animate-in touch-none overflow-hidden rounded-2xl fade-in-0 zoom-in-95 select-none duration-150")}
           style={{ height: VISIBLE * ITEM_H }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         >
+          <InputGlass panel />
           {/* perspective 必须挂在这一层：它只作用于**直接子元素**的 transform，
               放到外面那层的话，项的 rotateX 就完全没有透视，倾斜会变成纯压扁 */}
           <div
@@ -224,31 +225,13 @@ function Picker({
                 "linear-gradient(to bottom, transparent, #000 20%, #000 80%, transparent)",
             }}
           >
-            {/* 选中框：gray 档玻璃，只做背景高亮，不接收指针 */}
+            {/* 选中框：胶囊玻璃，只做背景高亮，不接收指针 */}
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 z-0"
+              className="pointer-events-none absolute inset-x-1 z-0 isolate rounded-full bg-primary/10 [--mui-glass-alpha:0.18]"
               style={{ top: CENTER, height: ITEM_H }}
             >
-              <GlassLens
-                body="gray"
-                shadow="none"
-                shapes={[
-                  {
-                    cx: WHEEL_W / 2,
-                    cy: ITEM_H / 2,
-                    hw: WHEEL_W / 2,
-                    hh: ITEM_H / 2,
-                    radius: ITEM_H / 2,
-                  },
-                ]}
-                // 背面取转盘自己那一层（bg-popover），不是再上一层的页面色，
-                // 否则玻璃条会比它所在的浮层更暗、像一块补丁
-                backdrop={(ctx, w, h) =>
-                  paintPageBackdrop(ctx, w, h, wheelRef.current)
-                }
-                className="absolute inset-0"
-              />
+              <InputGlass panel />
             </span>
 
             {/* 数值槽 + 固定的单位：只有数字在滚，单位钉在右侧不动；

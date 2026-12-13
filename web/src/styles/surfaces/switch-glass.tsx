@@ -23,10 +23,13 @@ export function useSwitchGlass(host:React.RefObject<HTMLElement|null>,pressed:bo
   return {progress,style, cancel:motion.cancel}
 }
 
-export function SwitchGlass({host, w,h,x,progress,dragging}:{
-  host:React.RefObject<HTMLElement|null>; w:number; h:number; x:number; progress:number; dragging:boolean
+export function SwitchGlass({host, w,h,x,excess,dy,progress,dragging}:{
+  host:React.RefObject<HTMLElement|null>; w:number; h:number; x:number; excess:number; dy:number; progress:number; dragging:boolean
 }) {
   const thumb = React.useRef<HTMLSpanElement>(null)
+  const limit = switchPreset.switchOverdrag
+  const pullX = limit * Math.tanh(excess / (2 * limit))
+  const pullY = limit * Math.tanh(dy / (2 * limit))
   const margin = 14
   const backdrop = React.useCallback((ctx:CanvasRenderingContext2D,width:number,height:number,dpr:number)=>{
     if (!host.current || !thumb.current) return
@@ -38,7 +41,7 @@ export function SwitchGlass({host, w,h,x,progress,dragging}:{
     ctx.fill()
   },[host])
   return <span ref={thumb} data-slot="switch-thumb" className="pointer-events-none relative block rounded-full"
-    style={{width:w,height:h,translate:x+"px",transition:dragging?"none":"translate var(--motion-press) var(--motion-switch)",
+    style={{width:w,height:h,translate:`${x+pullX}px ${pullY}px`,transition:dragging?"none":"translate var(--motion-press) var(--motion-switch)",
       boxShadow:"0 1px 3px rgb(0 0 0 / "+(.12*(1-progress))+")"}}>
     <GlassLens restBody="jade" bodyProgress={progress} jadeColor="currentColor" live motion={5} motionReference={host} browserBackdrop backdrop={backdrop}
       lens={progress} className="absolute -inset-[14px] [--glass-rim-light:#c7c7ca] [--glass-rim-top:0.85] [--glass-rim-bottom:0.7] [--glass-lens-band:var(--switch-band)] [--glass-lens-bend:var(--switch-bend)] [--glass-lens-decay:var(--switch-decay)] [--glass-lens-compress:var(--switch-compress)] [--glass-lens-chroma:var(--switch-chroma)] [--glass-body-shade:var(--switch-shade)]"

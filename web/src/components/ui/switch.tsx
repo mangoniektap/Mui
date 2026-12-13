@@ -29,9 +29,10 @@ function Switch({
   const travel = Math.max(0,width-thumbW-2*switchInset)
   const [pressed,setPressed] = React.useState(false)
   const [preview,setPreview] = React.useState<number|null>(null)
-  const drag = React.useRef<{id:number; start:number; origin:number; moved:boolean}|null>(null)
+  const [pullY,setPullY] = React.useState(0)
+  const drag = React.useRef<{id:number; start:number; top:number; origin:number; moved:boolean}|null>(null)
   const swallow = React.useRef(false)
-  const position = preview ?? (checked ? travel : 0)
+  const position = Math.max(0,Math.min(travel,preview ?? (checked ? travel : 0)))
   const glass = useSwitchGlass(root,pressed,position,travel,preview!==null)
   function commit(next:boolean) {
     if (disabled || next === checked) return
@@ -42,6 +43,7 @@ function Switch({
     if (!drag.current && !pressed) return
     if (drag.current) swallow.current = true
     drag.current = null
+    setPullY(0)
     setPreview(null)
     setPressed(false)
     glass.cancel()
@@ -51,11 +53,13 @@ function Switch({
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX-d.start
-    if (!d.moved && Math.abs(dx)<=3) return
-    d.moved = true
-    const x = Math.max(0,Math.min(travel,d.origin+dx))
-    setPreview(x)
-    return x
+    const dy = e.clientY-d.top
+    if (dx || dy || preview !== null) {
+      setPreview(d.origin+dx)
+      setPullY(dy)
+    }
+    if (Math.abs(dx)>3) d.moved = true
+    return d.moved ? Math.max(0,Math.min(travel,d.origin+dx)) : undefined
   }
   return <SwitchPrimitive.Root {...props} ref={root} data-slot="switch" checked={checked} disabled={disabled}
     onCheckedChange={commit}
@@ -68,7 +72,7 @@ function Switch({
       if (disabled || e.defaultPrevented || !e.isPrimary || e.button || drag.current) return
       swallow.current = false
       e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current = {id:e.pointerId,start:e.clientX,origin:position,moved:false}
+      drag.current = {id:e.pointerId,start:e.clientX,top:e.clientY,origin:position,moved:false}
       setPressed(true)
     }}
     onPointerMove={e=>{ onPointerMove?.(e); move(e) }}
@@ -77,6 +81,7 @@ function Switch({
       if (drag.current?.id!==e.pointerId) return
       const x = move(e)
       drag.current=null
+      setPullY(0)
       setPreview(null)
       setPressed(false)
       if (x !== undefined) { swallow.current=true; commit(x>travel/2) }
@@ -90,7 +95,7 @@ function Switch({
     className={cn("peer inline-flex shrink-0 items-center rounded-full shadow-xs outline-none select-none touch-none disabled:cursor-not-allowed disabled:opacity-[var(--state-disabled)]",classicalFocusRing,className)}>
     <SwitchPrimitive.Thumb asChild>
       <span className="contents">
-        <SwitchGlass host={root} w={thumbW} h={thumbH} x={switchInset+position} progress={glass.progress} dragging={preview!==null}/>
+        <SwitchGlass host={root} w={thumbW} h={thumbH} x={switchInset+position} excess={(preview ?? position)-position} dy={pullY} progress={glass.progress} dragging={preview!==null}/>
       </span>
     </SwitchPrimitive.Thumb>
   </SwitchPrimitive.Root>
