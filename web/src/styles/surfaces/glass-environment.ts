@@ -33,11 +33,12 @@ function connect(a: DOMRect,b: DOMRect,vertical: boolean) {
 }
 
 type Face = { host: HTMLElement; box: DOMRect; raw: DOMRect; cuts: string[] }
-function cut(face: Face, vertical: boolean, start: boolean, depth: number, half: number) {
+function cut(face: Face, vertical: boolean, start: boolean, shape: NonNullable<ReturnType<typeof glassBridge>>) {
   const {raw,box} = face
   const sx = raw.width / box.width, sy = raw.height / box.height
+  const along = vertical ? sy : sx, across = vertical ? sx : sy
   face.cuts.push(contourCut(raw.width, raw.height, vertical, start,
-    depth * (vertical ? sy : sx), half * (vertical ? sx : sy)))
+    shape, along, across))
 }
 function resetContour(host: HTMLElement) {
   host.removeAttribute("data-glass-joined")
@@ -77,8 +78,8 @@ function paint(parent?: Element) {
         const shape = connect(a,b,vertical)
         if (!shape) continue
         const {width,height,path,depth:d,alpha,outline} = shape
-        cut(first,vertical,true,shape.cutA,shape.half)
-        cut(second,vertical,false,shape.cutB,shape.half)
+        cut(first,vertical,true,shape)
+        cut(second,vertical,false,shape)
         const x = vertical ? a.width/2+shape.y : a.width-d
         const y = vertical ? a.height-d : a.height/2-shape.y
         host.style.setProperty("--neck-x", (x+a.x-raw.x-host.clientLeft)+"px")
@@ -88,7 +89,7 @@ function paint(parent?: Element) {
         host.style.setProperty("--neck-height",height+"px")
         host.style.setProperty("--neck-path",'path("'+path+'")')
         host.style.setProperty("--neck-alpha",String(alpha))
-        const rim = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'"><path fill="none" stroke="rgb(135,135,135)" stroke-opacity=".48" stroke-width="1.4" d="'+outline+'"/></svg>'
+        const rim = '<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 '+width+' '+height+'"><path fill="none" stroke="rgb(135,135,135)" stroke-opacity=".48" stroke-width="1.4" d="'+outline+'"/></svg>'
         host.style.setProperty("--neck-rim",'url("data:image/svg+xml,'+encodeURIComponent(rim)+'")')
         host.style.setProperty("--neck-end",other.style.getPropertyValue("--mui-glass-tint"))
         host.style.setProperty("--neck-end-alpha",other.style.getPropertyValue("--mui-glass-alpha"))

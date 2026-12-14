@@ -106,7 +106,7 @@ internal fun rememberGlassEnvironment(
                 if (first === surface || second === surface) {
                     val start = first === surface
                     val cut = if (start) join.firstCut else join.secondCut
-                    cuts.addRect(cut.translate(-surface.rect.topLeft))
+                    cuts.addPath(cut, -surface.rect.topLeft)
                     if (start) outgoing = join
                 }
                 break
@@ -119,7 +119,7 @@ internal fun rememberGlassEnvironment(
     return GlassEnvironment(colors, modifier)
 }
 
-private class Join(val firstCut: Rect, val secondCut: Rect, val draw: DrawScope.() -> Unit)
+private class Join(val firstCut: Path, val secondCut: Path, val draw: DrawScope.() -> Unit)
 
 private fun DrawScope.joinGeometry(first: Surface, second: Surface): Join? {
     val a = first.bounds
@@ -151,30 +151,65 @@ private fun DrawScope.joinGeometry(first: Surface, second: Surface): Join? {
     val rightDepth = maxOf(sideB/2-bx+inset, minDepth)
     val width = gap + leftDepth + rightDepth
     val m = width/2
-    val dy = minOf((shoulder-neck)*.78f, m*.75f/maxOf(.001f,arcA/ax,arcB/bx))
-    val x1 = arcA*dy/ax
-    val x2 = width-arcB*dy/bx
+    // 描边贴合圆弧，填充独立延伸至切面，避免在平直边上留下断口。
+    val sagA = sideA/2-ax
+    val sagB = sideB/2-bx
+    val left = (leftDepth-sagA-.35.dp.toPx()).coerceIn(0f,m*.85f)
+    val right = (rightDepth-sagB-.35.dp.toPx()).coerceIn(0f,m*.85f)
+    val span = m-maxOf(left,right)
+    val dy = minOf((shoulder-neck)*.78f, span*.75f/maxOf(.001f,arcA/ax,arcB/bx))
+    val x1 = left+arcA*dy/ax
+    val x2 = width-right-arcB*dy/bx
+    val handle = span*.36f
     val center = offset/2
     fun outline(fill: Boolean) = Path().apply {
-        moveTo(0f,-shoulder)
-        cubicTo(x1,-shoulder+dy, m*.64f,center-neck, m,center-neck)
-        cubicTo(m*1.36f,center-neck, x2,offset-shoulder+dy, width,offset-shoulder)
-        if (fill) lineTo(width,offset+shoulder)
-        else moveTo(width,offset+shoulder)
-        cubicTo(x2,offset+shoulder-dy, m*1.36f,center+neck, m,center+neck)
-        cubicTo(m*.64f,center+neck, x1,shoulder-dy, 0f,shoulder)
-        if (fill) close()
+        moveTo(left,-shoulder)
+        cubicTo(x1,-shoulder+dy, m-handle,center-neck, m,center-neck)
+        cubicTo(m+handle,center-neck, x2,offset-shoulder+dy, width-right,offset-shoulder)
+        if (fill) {
+            lineTo(width,offset-shoulder)
+            lineTo(width,offset+shoulder)
+            lineTo(width-right,offset+shoulder)
+        } else moveTo(width-right,offset+shoulder)
+        cubicTo(x2,offset+shoulder-dy, m+handle,center+neck, m,center+neck)
+        cubicTo(m-handle,center+neck, x1,shoulder-dy, left,shoulder)
+        if (fill) {
+            lineTo(0f,shoulder)
+            lineTo(0f,-shoulder)
+            close()
+        }
     }
     val x = if (vertical) a.width/2 else a.width-leftDepth
     val y = if (vertical) a.height-leftDepth else a.height/2
-    fun cut(rect: Rect, start: Boolean, depth: Float): Rect {
-        val d = depth*alpha
-        val half = shoulder*alpha
-        val pad = 12.dp.toPx()
-        return if (vertical) Rect(rect.center.x-half, if (start) rect.bottom-d else rect.top-pad,
-            rect.center.x+half, if (start) rect.bottom+pad else rect.top+d)
-        else Rect(if (start) rect.right-d else rect.left-pad, rect.center.y-half,
-            if (start) rect.right+pad else rect.left+d, rect.center.y+half)
+    // 肩部沿曲线收窄，保留外侧投影。两端使用各自的半径和切线。
+    fun cut(rect: Rect, start: Boolean, depth: Float): Path {
+        val anchor = if (start) left else right
+        val sag = if (start) sagA else sagB
+        val slope = if (start) arcA/ax else arcB/bx
+        val edge = maxOf(anchor+.6.dp.toPx(), depth-sag+.25.dp.toPx())
+        val end = maxOf(edge,m)
+        val control = minOf(end,edge+slope*dy)
+        val tangent = maxOf(edge,end-handle)
+        val pad = maxOf(depth*alpha+12.dp.toPx(),end*alpha)
+        fun point(u: Float, v: Float): Offset {
+            val out = u-depth*alpha
+            return if (vertical) Offset(rect.center.x+v*alpha, if (start) rect.bottom+out else rect.top-out)
+            else Offset(if (start) rect.right+out else rect.left-out, rect.center.y+v*alpha)
+        }
+        return Path().apply {
+            fun line(p: Offset) = lineTo(p.x,p.y)
+            fun curve(p: Offset,q: Offset,r: Offset) = cubicTo(p.x,p.y,q.x,q.y,r.x,r.y)
+            val origin = point(0f,-shoulder)
+            moveTo(origin.x,origin.y)
+            line(point(edge*alpha,-shoulder))
+            curve(point(control*alpha,dy-shoulder),point(tangent*alpha,-neck),point(end*alpha,-neck))
+            line(point(pad,-neck))
+            line(point(pad,neck))
+            line(point(end*alpha,neck))
+            curve(point(tangent*alpha,neck),point(control*alpha,shoulder-dy),point(edge*alpha,shoulder))
+            line(point(0f,shoulder))
+            close()
+        }
     }
     return Join(cut(a,true,leftDepth), cut(b,false,rightDepth)) {
         translate(x-first.growth.x,y-first.growth.y) {

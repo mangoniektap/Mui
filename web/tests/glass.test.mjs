@@ -1,7 +1,7 @@
 import { glassMaterial, grayBlend } from "../src/styles/surfaces/glass-material.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
-import { glassBridge, tension } from "../src/styles/surfaces/glass-tension.ts"
+import { contourCut, glassBridge, tension } from "../src/styles/surfaces/glass-tension.ts"
 import { luminance,legible } from "../src/styles/surfaces/glass-color.ts"
 import { SegmentDynamics } from "../src/styles/surfaces/segment-dynamics.ts"
 import { createGlassPressMotion } from "../src/styles/surfaces/glass-press-motion.ts"
@@ -101,9 +101,31 @@ test("fade at first contact and retire the seam on deep overlap", () => {
   for (let delta = -7.99; delta < .13*size; delta += .1) {
     const shape = glassBridge(delta,size,1.24*size,0)
     assert.ok(shape.width > 0 && shape.height > 0 && shape.alpha <= 1 && shape.alpha >= 0)
-    assert.ok(shape.cutA > 0 && shape.cutB > 0 && shape.half > 0)
+    assert.ok(shape.cutA.depth > 0 && shape.cutB.depth > 0 && shape.half > 0)
     assert.ok(shape.path.endsWith("Z") && !shape.outline.endsWith("Z"))
   }
+})
+
+test("glass cuts preserve the shadow outside the shoulder on both axes", () => {
+  const shape = glassBridge(0,32,38,0)
+  assert.ok(shape.throat < shape.bend && shape.bend < shape.half)
+  for (const start of [true,false]) {
+    const edge = start ? shape.cutA : shape.cutB
+    assert.ok(edge.start < edge.depth && edge.start < edge.control)
+    const horizontal = contourCut(80,32,false,start,shape)
+    const vertical = contourCut(32,80,true,start,shape)
+    const coords = path => path.match(/-?[0-9.]+/g).map(Number)
+    const h = coords(horizontal), v = coords(vertical)
+    assert.equal(horizontal.match(/C/g).length,2)
+    assert.ok(start ? h[2] < 80 : h[2] > 0)
+    for (let i=0; i<h.length; i+=2) {
+      assert.equal(h[i],v[i+1])
+      assert.equal(h[i+1],v[i])
+    }
+  }
+  const flat = glassBridge(2,32,32,0,24,24)
+  assert.ok(flat.cutA.start > flat.cutA.depth)
+  assert.ok(flat.cutA.end > flat.cutA.start)
 })
 
 test("retain legible colors; correct low contrast on neutral and semantic backgrounds", () => {
