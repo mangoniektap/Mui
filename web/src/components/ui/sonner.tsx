@@ -8,6 +8,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react"
 import { useRef } from "react"
+import "./sonner.css"
 import { ToastGlass } from "@/styles/surfaces/toast-glass"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, toast, type ToasterProps } from "sonner"

@@ -1,0 +1,44 @@
+/* Sonner 的宿主保留定位宽度，只有标准提示随内容收缩。 */
+[data-sonner-toaster] {
+  anchor-scope: --mui-front-toast;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  width: max-content;
+  max-width: min(100%, var(--width));
+  padding: var(--space-sm) var(--space-md);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-x-position="center"] {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+}
+
+/* 收起时让后层与最前面的提示等宽，展开后各自恢复自然宽度。 */
+[data-sonner-toast][data-styled="true"][data-front="true"] {
+  anchor-name: --mui-front-toast;
+}
+
+[data-sonner-toast][data-styled="true"][data-front="false"][data-expanded="false"] {
+  width: anchor-size(--mui-front-toast width);
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-sonner-toast][data-styled="true"][data-front="false"][data-removed="false"]:not([data-swiping="true"]) {
+    interpolate-size: allow-keywords;
+    transition: transform 400ms, opacity 400ms, height 400ms, box-shadow 200ms, width 240ms ease;
+  }
+}
+
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-x-position] [data-sonner-toast][data-styled="true"] {
+    right: calc(var(--mobile-offset-left) + var(--mobile-offset-right));
+    max-width: min(var(--width), 100% - var(--mobile-offset-left) - var(--mobile-offset-right));
+  }
+
+  [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-x-position="right"] {
+    left: auto;
+  }
+}
