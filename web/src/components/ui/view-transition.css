@@ -1,0 +1,7 @@
+:root[data-mui-transition]::view-transition { pointer-events: none; }
+:root[data-mui-transition]::view-transition-group(root),
+:root[data-mui-transition]::view-transition-old(root),
+:root[data-mui-transition]::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: ease-out;
+}

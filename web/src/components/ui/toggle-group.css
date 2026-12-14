@@ -27,3 +27,12 @@
 .segment-glass-track [data-slot="toggle-group-item"]:not([data-covered]) {
   color: var(--mui-glass-ink,var(--foreground));
 }
+
+/* 分页与布局共用组件的每行上限，末行保留空位。 */
+[data-slot="toggle-group"][data-row] {
+  display: inline-grid;
+  grid-template-columns: repeat(var(--segment-columns), minmax(4rem, 1fr));
+}
+[data-slot="toggle-group"][data-row][data-stacked] {
+  grid-template-columns: repeat(var(--segment-columns), minmax(var(--segment-icon-width), 1fr));
+}

@@ -1,15 +1,18 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Slider as SliderPrimitive } from "radix-ui"
-import { SliderGlass, sliderThumbSize } from "@/styles/surfaces/slider-glass"
+import { SliderGlass, sliderThumbSize, sliderThumbSurface } from "@/styles/surfaces/slider-glass"
 
-function SliderThumb({ pressed }: { pressed: boolean }) {
+type ThumbLabel = Pick<React.AriaAttributes, "aria-label" | "aria-labelledby" | "aria-valuetext">
+
+function SliderThumb({ pressed, ...label }: ThumbLabel & { pressed: boolean }) {
   const ref = React.useRef<HTMLSpanElement>(null)
   return (
     <SliderPrimitive.Thumb
       ref={ref}
+      {...label}
       data-slot="slider-thumb"
-      className="relative block shrink-0 rounded-full ring-ring/50 transition-[color,box-shadow] focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-[var(--state-disabled)]"
+      className={cn("relative block shrink-0 rounded-full transition-[color,box-shadow] focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-[var(--state-disabled)]", sliderThumbSurface)}
       style={sliderThumbSize}
     >
       <SliderGlass thumbRef={ref} pressed={pressed} />
@@ -54,6 +57,7 @@ function Slider({
     }
   }, [props.disabled])
 
+  const single = _values.length === 1
   return (
     <SliderPrimitive.Root
       data-slot="slider"
@@ -66,6 +70,10 @@ function Slider({
         className
       )}
       {...props}
+      style={{
+        ...(props.orientation === "vertical" ? { minWidth: sliderThumbSize.width } : { minHeight: sliderThumbSize.height }),
+        ...props.style,
+      }}
       onPointerDown={event => {
         props.onPointerDown?.(event)
         if (props.disabled || event.defaultPrevented || !event.isPrimary) return
@@ -89,7 +97,7 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          "relative grow overflow-hidden rounded-full bg-muted data-[orientation=horizontal]:h-2 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5"
+          "relative grow overflow-hidden rounded-full bg-muted data-[orientation=horizontal]:h-2 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-2"
         )}
       >
         <SliderPrimitive.Range
@@ -100,7 +108,13 @@ function Slider({
         />
       </SliderPrimitive.Track>
       {Array.from({ length: _values.length }, (_, index) => (
-        <SliderThumb key={index} pressed={!props.disabled && active === index} />
+        <SliderThumb key={index} pressed={!props.disabled && active === index}
+          {...(single && {
+            "aria-label": props["aria-label"],
+            "aria-labelledby": props["aria-labelledby"],
+            "aria-valuetext": props["aria-valuetext"],
+          })}
+        />
       ))}
     </SliderPrimitive.Root>
   )

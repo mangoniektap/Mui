@@ -45,12 +45,15 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  animateContent = true,
   children,
   ref,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    /** 关闭时保留子元素的原始布局，不添加动画包装层。 */
+    animateContent?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
 
@@ -72,7 +75,7 @@ function Button({
         glass && "mui-button-glass rounded-full", className)}
       {...props}
     >
-      {asChild ? children : <>{optics}{glassSlots(children)}</>}
+      {asChild ? children : <>{optics}{animateContent ? glassSlots(children) : children}</>}
     </Comp>
   )
 }

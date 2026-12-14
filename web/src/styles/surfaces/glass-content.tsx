@@ -1,42 +1,51 @@
 import { tokens as T } from "../tokens/system.ts"
 import * as React from "react"
 
-/** 只让展示内容过渡，保留宿主的焦点、命中区域和事件。 */
-export function GlassContent({id,children}:{id:unknown; children:React.ReactNode}) {
-  const [shown,setShown] = React.useState({id,children})
-  const ref = React.useRef<HTMLSpanElement>(null)
-  const latest = React.useRef({id,children})
-  latest.current = {id,children}
-  const previous = React.useRef(children)
+/** 可在原宿主内整体切换一组内容，保留轨道和交互节点。 */
+export function useGlassSwap<T>(ref: React.RefObject<HTMLElement | null>, id: T, contentsOnly = false) {
+  const [shown, setShown] = React.useState<T>(() => id)
   const entering = React.useRef(false)
   React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || !el.animate) {
-      if (id !== shown.id) setShown(latest.current)
+      if (id !== shown) setShown(() => id)
       return
     }
     const clear = {opacity:1,filter:"blur(0px)"}
     const blurred = {opacity:0,filter:`blur(${T.motionContentBlur}px)`}
-    if (id !== shown.id) {
-      const exit = el.animate([clear,blurred],{duration:T.motionContentOut,easing:"ease-in",fill:"forwards"})
-      exit.onfinish = () => {
-        entering.current = true
-        setShown(latest.current)
+    const targets = contentsOnly ? Array.from(el.children) : [el]
+    if (id !== shown) {
+      const exits = targets.map(target => target.animate([clear,blurred],{duration:T.motionContentOut,easing:"ease-in",fill:"forwards"}))
+      if (!exits.length) {
+        setShown(() => id)
+        return
       }
-      return () => { exit.onfinish = null; exit.cancel() }
+      exits[0].onfinish = () => {
+        entering.current = true
+        setShown(() => id)
+      }
+      return () => { exits[0].onfinish = null; exits.forEach(animation => animation.cancel()) }
     }
     if (entering.current) {
       entering.current = false
-      const enter = el.animate([blurred,clear],{duration:T.motionContentIn,easing:"ease-out"})
-      return () => enter.cancel()
+      const enters = targets.map(target => target.animate([blurred,clear],{duration:T.motionContentIn,easing:"ease-out"}))
+      return () => enters.forEach(animation => animation.cancel())
     }
-  },[id,shown.id])
+  },[id,shown,ref,contentsOnly])
+  return shown
+}
+
+/** 只让展示内容过渡，保留宿主的焦点、命中区域和事件。 */
+export function GlassContent({id,children}:{id:unknown; children:React.ReactNode}) {
+  const ref = React.useRef<HTMLSpanElement>(null)
+  const shown = useGlassSwap(ref,id)
+  const previous = React.useRef(children)
   React.useLayoutEffect(() => {
-    if (shown.id === id) previous.current = children
+    if (shown === id) previous.current = children
   })
   return <span data-glass-content-slot="" ref={ref} className="inline-flex items-center justify-center" style={{gap:"inherit"}}>
-    {shown.id === id ? children : previous.current}
+    {shown === id ? children : previous.current}
   </span>
 }
 

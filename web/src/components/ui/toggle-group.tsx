@@ -7,7 +7,7 @@ import { toggleVariants } from "@/components/ui/toggle"
 import { SegmentGlass, segmentGlassMargin } from "@/styles/surfaces/segment-glass"
 import { useSegmentGlassMotion } from "@/styles/surfaces/segment-glass-motion"
 import type { GlassOutline } from "@/styles/surfaces/liquid-glass"
-import { glassSlots } from "@/styles/surfaces/glass-content"
+import { glassSlots, useGlassSwap } from "@/styles/surfaces/glass-content"
 import { useGlassEnvironment } from "@/styles/surfaces/glass-environment"
 import "./toggle-group.css"
 
@@ -139,6 +139,61 @@ const ToggleGroupContext = React.createContext<
   segmented: false,
 })
 
+const ROW_SIZE = 9
+
+function useSegmentRows(
+  root: React.RefObject<HTMLDivElement | null>, count: number, selected: number,
+  disabled: boolean, dragging: React.RefObject<unknown>,
+) {
+  const last = Math.max(0, Math.ceil(count / ROW_SIZE) - 1)
+  const selectedRow = Math.max(0, Math.floor(selected / ROW_SIZE))
+  const [requested, request] = React.useState(selectedRow)
+  React.useLayoutEffect(() => { request(selectedRow) }, [selectedRow, selected])
+  React.useLayoutEffect(() => { request(row => Math.min(row, last)) }, [last])
+  const row = Math.min(last, useGlassSwap(root, requested, true))
+  const restoreFocus = React.useRef(false)
+  const turn = React.useCallback((direction: number, keyboard = false) => {
+    if (disabled || dragging.current || requested !== row) return
+    const next = row + direction
+    if (next < 0 || next > last) return
+    restoreFocus.current = keyboard || !!root.current?.contains(document.activeElement)
+    request(next)
+  }, [disabled, dragging, requested, row, last, root])
+
+  React.useLayoutEffect(() => {
+    if (!restoreFocus.current) return
+    restoreFocus.current = false
+    root.current?.querySelector<HTMLElement>('[data-slot="toggle-group-item"]:not(:disabled)')?.focus({preventScroll:true})
+  }, [row, root])
+
+  const latestTurn = React.useRef(turn)
+  React.useLayoutEffect(() => { latestTurn.current = turn }, [turn])
+  React.useEffect(() => {
+    const el = root.current
+    if (!el || !last || disabled) return
+    let distance = 0, previous = 0, locked = false
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || event.defaultPrevented || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      event.preventDefault()
+      const now = performance.now()
+      if (now - previous > 140 || event.deltaY * distance < 0) {
+        distance = 0
+        locked = false
+      }
+      previous = now
+      if (locked) return
+      distance += event.deltaY * (event.deltaMode === 0 ? 1 : 40)
+      if (Math.abs(distance) >= 24) {
+        locked = true
+        latestTurn.current(Math.sign(distance))
+      }
+    }
+    el.addEventListener("wheel", wheel, {passive:false})
+    return () => el.removeEventListener("wheel", wheel)
+  }, [root, last, disabled])
+  return { row, turn, paged: last > 0, changing: requested !== row }
+}
+
 function ToggleGroup({
   className,
   variant,
@@ -180,6 +235,15 @@ function ToggleGroup({
   /** 拖动结束浏览器会补发一次 click，先拦下来（提交那一发自己放行） */
   const swallow = React.useRef(false)
   const count = items ? items.length : React.Children.count(children)
+  const paginated = segmented && count > ROW_SIZE
+  const nodes = paginated && !items ? React.Children.toArray(children) : undefined
+  const selectedValue = props.type === "single" ? props.value ?? props.defaultValue : undefined
+  const selectedIndex = !paginated ? -1 : items
+    ? items.findIndex(item => item.value === selectedValue)
+    : nodes!.findIndex(child => React.isValidElement<{value:string}>(child) && child.props.value === selectedValue)
+  const { row, turn, paged, changing } = useSegmentRows(rootRef, segmented ? count : 0, selectedIndex, !!props.disabled, drag)
+  const start = row * ROW_SIZE
+  const visibleItems = paged ? items?.slice(start, start + ROW_SIZE) : items
 
   React.useLayoutEffect(() => {
     if (!segmented) {
@@ -218,7 +282,7 @@ function ToggleGroup({
       mo.disconnect()
       ro.disconnect()
     }
-  }, [segmented, count])
+  }, [segmented, count, row])
 
   const value = props.type === "single" ? props.value : undefined
   // 受控组直接使用已提交的值，松手时不等 MutationObserver 才离开旧段。
@@ -337,7 +401,7 @@ function ToggleGroup({
   })
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (!segmented || drag.current || !segs.length || e.button !== 0 || !e.isPrimary) return
+    if (changing || !segmented || drag.current || !segs.length || e.button !== 0 || !e.isPrimary) return
     const el =
       e.target instanceof Element
         ? e.target.closest<HTMLButtonElement>('[data-slot="toggle-group-item"]')
@@ -404,6 +468,11 @@ function ToggleGroup({
   }
 
   function handleClickCapture(e: React.MouseEvent<HTMLDivElement>) {
+    if (changing) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
     // 拖动结束后浏览器补发的那一次 click：拦掉，不参与选中
     if (swallow.current && e.detail !== 0) {
       swallow.current = false
@@ -427,6 +496,8 @@ function ToggleGroup({
     <ToggleGroupPrimitive.Root
       ref={rootRef}
       data-slot="toggle-group"
+      data-row={paged ? row : undefined}
+      data-stacked={paged && items?.some(item => item.icon) ? "" : undefined}
       data-variant={variant}
       data-size={size}
       data-spacing={spacing}
@@ -434,6 +505,7 @@ function ToggleGroup({
         {
           "--gap": spacing,
           ...style,
+          ...(paged && { "--segment-columns": ROW_SIZE }),
           ...(segmented && {
             "--seg-active-color": activeColor?.trim() || "var(--primary)",
             color: "var(--seg-active-color, var(--primary, var(--foreground)))",
@@ -448,6 +520,13 @@ function ToggleGroup({
         className
       )}
       {...props}
+      onKeyDownCapture={event => {
+        props.onKeyDownCapture?.(event)
+        if (!paged || event.defaultPrevented || !["PageUp", "PageDown"].includes(event.key)) return
+        event.preventDefault()
+        event.stopPropagation()
+        turn(event.key === "PageDown" ? 1 : -1, true)
+      }}
       onPointerDown={segmented ? handlePointerDown : undefined}
       onPointerMove={segmented ? handlePointerMove : undefined}
       onPointerUp={segmented ? handlePointerUp : undefined}
@@ -456,8 +535,8 @@ function ToggleGroup({
       onClickCapture={segmented ? handleClickCapture : undefined}
     >
       <ToggleGroupContext.Provider value={{ variant, size, spacing, segmented }}>
-        {segmented && items
-          ? items.map((item) => (
+        {segmented && visibleItems
+          ? visibleItems.map((item) => (
               <ToggleGroupPrimitive.Item
                 key={item.value}
                 data-slot="toggle-group-item"
@@ -473,7 +552,7 @@ function ToggleGroup({
                 )}
               </ToggleGroupPrimitive.Item>
             ))
-          : children}
+          : nodes ? nodes.slice(start, start + ROW_SIZE) : children}
       </ToggleGroupContext.Provider>
       {segmented && box && (
         <SegmentGlass

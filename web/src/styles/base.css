@@ -14,8 +14,49 @@
   }
 }
 
+@layer base {
+  :root {
+    --mui-scroll-thumb: color-mix(in oklab, var(--foreground) 18%, transparent);
+    --mui-scroll-thumb-active: color-mix(in oklab, var(--foreground) 55%, transparent);
+  }
+
+  * {
+    --mui-scroll-x: 0;
+    --mui-scroll-y: 0;
+  }
+  /* 固定命中宽度，只改变滑块可见部分，拖动时不挤压内容。 */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    --press: var(--mui-scroll-y);
+    border: calc(3px - 2px * var(--press)) solid transparent;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--foreground) calc(18% + 37% * var(--press)), transparent) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:vertical { min-height: 18px; }
+  ::-webkit-scrollbar-thumb:horizontal {
+    min-width: 18px;
+    --press: var(--mui-scroll-x);
+  }
+}
+
+@property --mui-scroll-x { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --mui-scroll-y { syntax: "<number>"; inherits: true; initial-value: 0; }
+
 @utility scrollbar-thin {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent)
-    transparent;
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mui-scroll-thumb) transparent;
+  }
 }

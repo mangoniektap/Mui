@@ -1,0 +1,33 @@
+[data-slot="writing-field"] { position: relative; min-width: 0; }
+[data-slot="writing-field"] > :is(textarea,[data-writing-mirror]) {
+  display: block;
+  width: 100%;
+  min-height: 1lh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  font: inherit;
+  text-align: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: none;
+  tab-size: 4;
+}
+[data-slot="writing-field"] > textarea {
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
+  caret-color: var(--foreground);
+}
+[data-slot="writing-field"] > textarea::placeholder { color: currentColor; opacity: .38; }
+[data-slot="writing-field"] > textarea[data-writing] { color: transparent; }
+[data-writing-mirror] { position: absolute; inset: 0; pointer-events: none; user-select: none; }
+[data-writing-ink] { position: relative; animation: mui-write 180ms ease-out both; }
+[data-writing-ink][data-bulk] { --ink-rise: 0px; }
+@keyframes mui-write {
+  from { opacity: .18; top: var(--ink-rise, 2px); }
+  to { opacity: 1; top: 0; }
+}

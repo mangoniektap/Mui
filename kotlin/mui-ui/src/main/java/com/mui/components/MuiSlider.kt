@@ -130,7 +130,7 @@ fun MuiSlider(
 
     val fillStart = if (current.size > 1) fraction(current.first()) else 0f
     val fillEnd = current.lastOrNull()?.let { fraction(it) } ?: 0f
-    val trackThickness = if (vertical) 6.dp else 8.dp
+    val trackThickness = 8.dp
     val thumbWidth = THUMB_W.dp
     val thumbHeight = THUMB_H.dp
     val physicalStart = if (reversed) 1f - fillEnd else fillStart

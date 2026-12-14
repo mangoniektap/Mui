@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -128,6 +130,7 @@ private val GLIDE_EASING = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private const val SEG_COLOR_MS = 280
 
 private val DRAG_SLOP = 3.dp
+private const val ROW_SIZE = 9
 
 /** 一档分段控件的几何（字号 / 行高 / 段高 / 左右内边距），布局与背面重绘共用同一份 */
 private class SegMetrics(
@@ -261,11 +264,6 @@ private fun SegmentedToggleGroup(
     size: ToggleGroupSize,
     disabled: Boolean,
 ) {
-    val palette = LocalMuiPalette.current
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val metrics = metricsOf(size)
-
     // ── 受控 / 非受控（web 交给 Radix）
     var inner by remember { mutableStateOf(defaultSingle ?: items.firstOrNull()?.value) }
     val current = value ?: inner
@@ -274,6 +272,46 @@ private fun SegmentedToggleGroup(
         if (value == null) inner = next
         onValueChange?.invoke(next)
     }
+
+    if (items.size <= ROW_SIZE) {
+        SegmentRow(items, modifier, current, ::commit, activeColor, size, disabled)
+        return
+    }
+    val last = items.lastIndex / ROW_SIZE
+    val selectedRow = items.indexOfFirst { it.value == current }.coerceAtLeast(0) / ROW_SIZE
+    var requested by remember(current, selectedRow, last) { mutableStateOf(selectedRow) }
+    GlassContent(requested) { shown ->
+        val row = shown.coerceIn(0, last)
+        val start = row * ROW_SIZE
+        key(row) {
+            SegmentRow(
+                items.subList(start, minOf(start + ROW_SIZE, items.size)),
+                modifier, current, ::commit, activeColor, size, disabled,
+                onTurn = { direction ->
+                    if (requested == row) requested = (row + direction).coerceIn(0, last)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentRow(
+    items: List<SegmentedItem>,
+    modifier: Modifier,
+    current: String?,
+    commit: (String) -> Unit,
+    activeColor: Color?,
+    size: ToggleGroupSize,
+    disabled: Boolean,
+    onTurn: ((Int) -> Unit)? = null,
+) {
+    val paged = onTurn != null
+    val latestTurn by rememberUpdatedState(onTurn)
+    val palette = LocalMuiPalette.current
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val metrics = metricsOf(size)
 
     // ── web: useState 区 ────────────────────────────────────────────
     /** web: `const [segs, setSegs] = useState<SegBox[]>([])` —— 每个段的盒子 */
@@ -350,7 +388,7 @@ private fun SegmentedToggleGroup(
             .then(env.modifier)
             .segmentGlassShadow(motion)
             .then(track.surface(origin, motion.progress))
-            .pointerInput(items.size, count, disabled, geom.size, size) {
+            .pointerInput(paged, count, disabled, geom.size, size) {
                 if (disabled || geom.isEmpty()) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -363,24 +401,49 @@ private fun SegmentedToggleGroup(
                     }
                     val px = down.position.x
                     val hit = liveSegs.indexOfFirst { px >= it.x && px <= it.x + it.w }
-                    if (hit < 0) return@awaitEachGesture
-                    val seg = liveSegs[hit]
-                    // 预览期间不提交，点击交给 clickable，拖动只在松手提交。
-                    pending = hit
-                    var d = DragState(x0 = down.position.x, baseX = seg.x, w = seg.w, dx = 0f, moved = false)
-                    motion.press(!seg.on, seg.x)
+                    // 末行空位也可上下滑动，但不参与横向选中。
+                    val seg = liveSegs.getOrNull(hit)
+                    if (seg == null && !paged) return@awaitEachGesture
+                    if (seg != null) {
+                        pending = hit
+                        motion.press(!seg.on, seg.x)
+                    }
+                    var d = DragState(x0 = down.position.x, baseX = seg?.x ?: 0f, w = seg?.w ?: 0f, dx = 0f, moved = false)
                     var released = false
+                    var vertical = false
+                    var horizontal = false
+                    var turn = 0
                     try {
                         while (true) {
-                            val event = awaitPointerEvent()
+                            val event = awaitPointerEvent(if (paged) PointerEventPass.Initial else PointerEventPass.Main)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             val dx = change.position.x - down.position.x
-                            val moved = d.moved || abs(dx) > DRAG_SLOP.toPx()
+                            val dy = change.position.y - down.position.y
+                            // 一次手势只锁定一个轴，先于子按钮消费纵向滑动，避免触发点击。
+                            if (paged && !vertical && !horizontal) {
+                                if (maxOf(abs(dx), abs(dy)) > viewConfiguration.touchSlop) {
+                                    vertical = abs(dy) > abs(dx)
+                                    horizontal = !vertical
+                                } else if (change.pressed) continue
+                            }
+                            if (vertical) {
+                                change.consume()
+                                if (pending != null) {
+                                    pending = null
+                                    motion.cancel()
+                                }
+                                if (!change.pressed) {
+                                    if (abs(dy) >= 24.dp.toPx()) turn = if (dy < 0f) 1 else -1
+                                    break
+                                }
+                                continue
+                            }
+                            if (seg == null) break
+                            val moved = d.moved || (if (paged) horizontal else abs(dx) > DRAG_SLOP.toPx())
                             if (moved) {
                                 // web: 指针捕获只在真拖起来之后才做（否则 click 派发不到段上）
                                 change.consume()
                             }
-                            val dy = change.position.y - down.position.y
                             if (d.dx != dx || d.moved != moved || dy != 0f || motion.following) {
                                 d = d.copy(dx = dx, moved = moved)
                                 motion.follow(d.baseX + if (moved) dx else 0f, if (moved) 0f else abs(dx) - abs(dy))
@@ -392,7 +455,9 @@ private fun SegmentedToggleGroup(
                         }
                     } finally {
                         pending = null
-                        if (!released) {
+                        if (vertical) {
+                            if (turn != 0) latestTurn?.invoke(turn)
+                        } else if (!released) {
                             motion.cancel()
                         } else if (d.moved) {
                             val endX = clampLive(d.baseX + d.dx)
@@ -420,7 +485,10 @@ private fun SegmentedToggleGroup(
         contentAlignment = Alignment.TopStart,
     ) {
         // ── 段行：web 的 items.map ────────────────────────────────
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = if (paged) Modifier.widthIn(max = SegmentPreset.segmentIconWidth.dp * ROW_SIZE) else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             items.forEachIndexed { i, item ->
                 val selected = item.value == current
                 /** web: `data-[covered=true]:text-[color:var(--seg-active-color)]` */
@@ -448,7 +516,7 @@ private fun SegmentedToggleGroup(
                         .muiFocusRing(segInteraction, CircleShape)
                         .clip(CircleShape)
                         // web: SEG_TEXT / SEG_STACK 决定段盒尺寸（图标段自身内容高可能超过档位高）
-                        .widthIn(min = if (item.icon != null) SegmentPreset.segmentIconWidth.dp else 0.dp)
+                        .then(if (paged) Modifier.weight(1f) else Modifier.widthIn(min = if (item.icon != null) SegmentPreset.segmentIconWidth.dp else 0.dp))
                         .height(metrics.itemHeight(item.icon != null))
                         .clickable(
                             interactionSource = segInteraction,
@@ -459,7 +527,7 @@ private fun SegmentedToggleGroup(
                                 commit(item.value)
                             }
                         }
-                        .padding(horizontal = metrics.padH),
+                        .padding(horizontal = if (paged) 2.dp else metrics.padH),
                     contentAlignment = Alignment.Center,
                 ) {
                     GlassContent(item) { displayed ->
@@ -492,6 +560,7 @@ private fun SegmentedToggleGroup(
                     }
                 }
             }
+            if (paged && count < ROW_SIZE) Spacer(Modifier.weight((ROW_SIZE - count).toFloat()))
         }
 
         // ── 玻璃滑块（web: z-20 的 span + GlassLens）─────────────────

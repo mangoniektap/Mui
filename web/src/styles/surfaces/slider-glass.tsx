@@ -2,6 +2,7 @@ import "../presets/slider.css"
 import { sliderPreset } from "../presets/values.ts"
 import * as React from "react"
 import { GlassLens, paintPageBackdrop } from "./liquid-glass"
+import { createGlassPressMotion } from "./glass-press-motion"
 
 /** 拇指件尺寸（px）：胶囊，高沿用原来那个圆的直径（轨道 8px 上本来就够），只把宽度加上去 */
 const THUMB_W = sliderPreset.sliderWidth
@@ -12,11 +13,21 @@ const LENS_MARGIN = sliderPreset.sliderMargin
 
 
 export const sliderThumbSize = {width: THUMB_W, height: THUMB_H}
+export const sliderThumbSurface = "shadow-sm ring-[0.5px] ring-foreground/15 focus-visible:ring-4 focus-visible:ring-ring/50"
 
 export function SliderGlass({thumbRef, pressed}: {
   thumbRef: React.RefObject<HTMLSpanElement | null>
   pressed: boolean
 }) {
+  // 静止时使用引擎的玉白实体，只在交互期间创建玻璃画布。
+  const [progress, setProgress] = React.useState(0)
+  const motion = React.useMemo(() => createGlassPressMotion(setProgress), [])
+  React.useLayoutEffect(() => {
+    if (pressed) motion.press()
+    else motion.release()
+  }, [motion, pressed])
+  React.useEffect(() => () => motion.dispose(), [motion])
+
   /** 透镜背面：页面底色 + 轨道胶囊 + 已填充段 */
   const paintBackdrop = React.useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number) => {
@@ -72,7 +83,8 @@ export function SliderGlass({thumbRef, pressed}: {
       live
       motion={5} // 水滴惯性：带通位移驱动，起步甩长、急停挤扁后一阶回 0
       restBody="jade"
-      pressed={pressed}
+      bodyProgress={progress}
+      lens={progress}
       shapes={[
         {
           cx: LENS_MARGIN + THUMB_W / 2,
@@ -88,7 +100,7 @@ export function SliderGlass({thumbRef, pressed}: {
         <span className="absolute inset-[var(--slider-margin)] rounded-full bg-foreground/6"
           style={{backgroundColor: "color-mix(in srgb, var(--glass-jade-color) calc(100% * var(--glass-jade)), color-mix(in srgb, var(--foreground) 6%, transparent))"}} />
       }
-      className="absolute -inset-[var(--slider-margin)] [--glass-lens-band:var(--slider-band)] [--glass-lens-compress:var(--slider-compress)]"
+      className="pointer-events-none absolute -inset-[var(--slider-margin)] [--glass-lens-band:var(--slider-band)] [--glass-lens-compress:var(--slider-compress)]"
     />
   )
 }

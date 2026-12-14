@@ -2,7 +2,7 @@ import * as React from "react"
 import { InputGlassField } from "@/styles/surfaces/input-glass"
 import { cn } from "@/lib/utils"
 
-function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
+function Textarea({ className, plain, ...props }: React.ComponentProps<"textarea"> & { plain?: boolean }) {
   const control = (
     <textarea
       data-slot="textarea"
@@ -14,7 +14,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
       {...props}
     />
   )
-  return <InputGlassField>{control}</InputGlassField>
+  return <InputGlassField hidden={plain}>{control}</InputGlassField>
 }
 
 export { Textarea }

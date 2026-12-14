@@ -1,13 +1,14 @@
 package com.mui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.Orientation as DragOrientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -51,18 +52,16 @@ fun MuiScrollArea(
     val state = rememberScrollState()
     val vertical = orientation == Orientation.Vertical
     val rtl = !vertical && LocalLayoutDirection.current == LayoutDirection.Rtl
-    val hoverSource = remember { MutableInteractionSource() }
-    val hovered by hoverSource.collectIsHoveredAsState()
-    var dragging by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
     val overflow = state.maxValue in 1 until Int.MAX_VALUE && state.viewportSize > 0
-    val visible = overflow && (hovered || state.isScrollInProgress || dragging)
-    val alpha by animateFloatAsState(if (visible) 1f else 0f, label = "scrollbarAlpha")
-    val color = LocalMuiPalette.current.border
+    val progress by animateFloatAsState(if (pressed) 1f else 0f,
+        animationSpec = tween(if (pressed) 160 else 280), label = "scrollbarPress")
+    val color = LocalMuiPalette.current.foreground
     val inset = with(LocalDensity.current) { 1.dp.toPx() }
     val minimumThumb = with(LocalDensity.current) { 18.dp.toPx() }
     val scroll = if (vertical) Modifier.verticalScroll(state) else Modifier.horizontalScroll(state)
 
-    Box(modifier.hoverable(hoverSource)) {
+    Box(modifier) {
         Box(modifier = scroll, content = content)
         if (overflow) {
             val direction = if (rtl) -1f else 1f
@@ -87,19 +86,31 @@ fun MuiScrollArea(
                 val thumb = scrollThumbSize(track, state.viewportSize.toFloat(), overflowPixels, minimumThumb)
                 val fraction = state.value.toFloat() / overflowPixels
                 val offset = inset + (track - thumb) * if (rtl) 1f - fraction else fraction
-                val thickness = 7.dp.toPx()
+                val thickness = (4f + progress * 4f).dp.toPx()
+                val edge = ((if (vertical) size.width else size.height) - thickness) / 2
                 drawRoundRect(
-                    color = color.copy(alpha = color.alpha * alpha),
-                    topLeft = if (vertical) Offset(size.width - thickness - inset, offset) else Offset(offset, 2 * inset),
+                    color = color.copy(alpha = 0.18f + 0.37f * progress),
+                    topLeft = if (vertical) Offset(edge, offset) else Offset(offset, edge),
                     size = if (vertical) Size(thickness, thumb) else Size(thumb, thickness),
                     cornerRadius = CornerRadius(thickness / 2),
                 )
+            }.pointerInput(vertical, rtl) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val length = (if (vertical) size.height else size.width) - 2 * inset
+                    val thumb = scrollThumbSize(length, state.viewportSize.toFloat(), state.maxValue, minimumThumb)
+                    val fraction = state.value.toFloat() / state.maxValue.coerceAtLeast(1)
+                    val start = inset + (length - thumb) * if (rtl) 1f - fraction else fraction
+                    val at = if (vertical) down.position.y else down.position.x
+                    pressed = at in start..(start + thumb)
+                    try {
+                        while (awaitPointerEvent().changes.any { it.id == down.id && it.pressed }) Unit
+                    } finally { pressed = false }
+                }
             }.draggable(
                 state = dragState,
                 orientation = if (vertical) DragOrientation.Vertical else DragOrientation.Horizontal,
-                enabled = visible,
-                onDragStarted = { dragging = true },
-                onDragStopped = { dragging = false },
+
             ))
         }
     }
