@@ -18,6 +18,8 @@ const buttonVariants = cva(
           "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        // 外层卡片或列表行负责悬浮底色，内部操作仅保留焦点与点击行为。
+        plain: "",
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
@@ -63,7 +65,7 @@ function Button({
     if (typeof ref === "function") return ref(node)
     if (ref) ref.current = node
   }, [ref])
-  const glass = variant && variant !== "link" && variant !== "ghost"
+  const glass = variant && variant !== "link" && variant !== "ghost" && variant !== "plain"
   const optics = useButtonGlass(host,variant,props.disabled)
   return (
     <Comp
