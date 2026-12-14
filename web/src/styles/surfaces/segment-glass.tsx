@@ -110,7 +110,7 @@ export function SegmentGlass({
   const insetY = Math.round(box.h * 0.06)
   const insetX = Math.max(0, insetY - 2)
   // 实时折射图需要异步解码。按压时复用展开尺寸的图，让合成层连续缩放。
-  // 以三栏图文组的 108px 行程为基准，补偿长底条按压放大 5% 后额外伸出的部分。
+  // 以三栏图文组的 108px 行程为基准，补偿长底条按压放大 4% 后额外伸出的部分。
   const travel = trackMax - trackMin
   const extraScale = travel > segmentPreset.segmentBaseline && liveLens ? segmentPreset.segmentGrow * (travel - segmentPreset.segmentBaseline) / travel : 0
   const position = liveLens ? "var(--seg-follow-x, var(--seg-anchor-x))" : `var(--seg-follow-x, ${glassLeft}px)`

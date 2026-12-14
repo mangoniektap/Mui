@@ -14,11 +14,12 @@ internal class SegmentGlassMotion {
     var stretch by mutableFloatStateOf(0f)
     val pressMotion = GlassPressMotion(expandMs = SegmentPreset.segmentExpand.toFloat(), releaseMs = SegmentPreset.segmentRelease.toFloat(), maxStepMs = SegmentPreset.segmentExpand.toFloat())
     val progress get() = pressMotion.progress
+    var slow by mutableStateOf(true)
     var following by mutableStateOf(false)
     var pullDistance by mutableFloatStateOf(0f)
     var target by mutableFloatStateOf(0f)
 
-    /** 底条从中心放大 5%，补偿超出三栏基准行程的横向位移。 */
+    /** 底条从中心放大 4%，补偿超出三栏基准行程的横向位移。 */
     fun visualLeft(anchor: Float, minX: Float, maxX: Float, density: Float): Float {
         val x = if (left.isNaN()) anchor else left
         val travel = maxX - minX
@@ -28,18 +29,13 @@ internal class SegmentGlassMotion {
         return x + (x - (minX + maxX) / 2f) * scale * progress
     }
 
-    var tap by mutableStateOf(false)
-    fun press(travel: Boolean) {
-        tap = travel
+    fun press(travel: Boolean, baseX: Float) {
         pressMotion.press()
-        following = false
-        pullDistance = 0f
-        stretch = 0f
+        if (following || travel) follow(baseX)
     }
 
     fun follow(x: Float, pull: Float = 0f) {
         pullDistance = pull
-        tap = false
         target = x
         following = true
     }
@@ -50,7 +46,6 @@ internal class SegmentGlassMotion {
     }
 
     fun cancel() {
-        tap = false
         pressMotion.cancel()
         following = false
         pullDistance = 0f
@@ -68,20 +63,7 @@ internal fun rememberSegmentGlassMotion(
     val state = remember { SegmentGlassMotion() }
     val density = LocalDensity.current.density
     AnimateGlassPress(state.pressMotion) {
-        !state.following || abs(state.target - state.left) < Tokens.springRelease * density
-    }
-    LaunchedEffect(state.pressMotion.sequence, state.tap) {
-        if (!state.tap) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        while (true) {
-            val ms = (withFrameNanos { it } - start) / 1_000_000f
-            if (ms >= SegmentPreset.segmentTapLimit && !state.pressMotion.released) break
-            if (ms < SegmentPreset.segmentSettleDelay) continue
-            val half = SegmentPreset.segmentSettleTime / 2f
-            val t = (1f - abs(ms - SegmentPreset.segmentSettleDelay - half) / half).coerceIn(0f, 1f)
-            state.stretch = -SegmentPreset.segmentSqueeze * t * t * (3f - 2f * t)
-            if (ms >= SegmentPreset.segmentSettleDelay + SegmentPreset.segmentSettleTime) break
-        }
+        !state.following || (state.slow && abs(state.target - state.left) < Tokens.springRelease * density)
     }
     LaunchedEffect(anchor, state.following) {
         if (anchor == null || state.following) return@LaunchedEffect
@@ -97,13 +79,14 @@ internal fun rememberSegmentGlassMotion(
             if (t == 1f) break
         }
     }
-    LaunchedEffect(state.following, state.pressMotion.sequence, minX, maxX, density, maxSpeedDp) {
+    LaunchedEffect(state.following, minX, maxX, density, maxSpeedDp) {
         if (!state.following) return@LaunchedEffect
         // 默认让长底条可在约 270ms 内跨越首尾，实例显式指定的上限优先。
         val limit = maxSpeedDp?.times(density) ?: maxOf(Tokens.springSpeed * density, (maxX - minX) * 1000f / Tokens.springTravel)
         var x = if (state.left.isNaN()) anchor ?: minX else state.left
         val edgeLimit = SegmentPreset.segmentOverdrag * density
         var velocity = 0f
+        var flow = 0f
         var strain = state.stretch
         var strainVelocity = 0f
         var last = withFrameNanos { it }
@@ -111,6 +94,7 @@ internal fun rememberSegmentGlassMotion(
             val now = withFrameNanos { it }
             var remaining = minOf(Tokens.springMaxStep / 1000f, (now - last) / 1_000_000_000f)
             last = now
+            val rate = if (state.pressMotion.released) SegmentPreset.segmentReturnRate else 1f
             val raw = state.target
             val distance = state.pullDistance
             val edge = raw.coerceIn(minX, maxX)
@@ -119,16 +103,20 @@ internal fun rememberSegmentGlassMotion(
             while (remaining > 0f) {
                 val dt = minOf(remaining, 1f / Tokens.springStepHz)
                 remaining -= dt
-                velocity = (velocity + ((target - x) * Tokens.springFollow - Tokens.springDamping * velocity) * dt).coerceIn(-limit, limit)
+                velocity = (velocity + ((target - x) * Tokens.springFollow * rate - Tokens.springDamping * velocity) * rate * dt).coerceIn(-limit, limit)
                 x += velocity * dt
-                val goal = Tokens.springStrain * abs(velocity) / limit + pull
-                strainVelocity += ((goal - strain) * Tokens.springStretch - Tokens.springStretchDamping * strainVelocity) * dt
+                val speed = kotlin.math.tanh(2f * velocity / (Tokens.springSpeed * density))
+                flow += (speed - flow) * (1f - kotlin.math.exp(-dt * rate * 1000f / Tokens.springMemory))
+                val brake = maxOf(0f, abs(flow) - kotlin.math.tanh(6f * flow) * speed)
+                val goal = maxOf(-Tokens.springStrain * 1.25f, Tokens.springStrain * abs(speed) - Tokens.springBrake * brake * kotlin.math.tanh(16f * abs(flow))) + pull
+                strainVelocity += ((goal - strain) * Tokens.springStretch * rate - Tokens.springStretchDamping * strainVelocity) * rate * dt
                 strain += strainVelocity * dt
             }
             val arrived = abs(target - x) < 0.1f * density && abs(velocity) < 3f * density
             state.left = if (arrived) target else x
+            state.slow = abs(velocity) < SegmentPreset.segmentReturnSpeed * density
             state.stretch = strain
-            if (arrived && abs(strain - pull) < 0.002f && abs(strainVelocity) < 0.05f) {
+            if (arrived && abs(flow) < 0.01f && abs(strain - pull) < 0.002f && abs(strainVelocity) < 0.05f) {
                 state.stretch = pull
                 if (state.pressMotion.released) {
                     state.following = false

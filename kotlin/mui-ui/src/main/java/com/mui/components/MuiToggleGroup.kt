@@ -118,7 +118,7 @@ private val SEG_STACK_TEXT_H = 11.dp
 /** 图标 + 文字段的自身高度 = py-2 ×2 + 图标 16 + 间距 4 + 文字 11 = 47 */
 private val SEG_STACK_H = SEG_STACK_PAD_V * 2 + SEG_ICON + SEG_STACK_GAP + SEG_STACK_TEXT_H
 
-/** web: `TopGroup.Root` 的 `p-0.5` */
+/** 单选轨道两侧的内边距，布局和外部占位共用。 */
 private val ROOT_PAD = 3.dp
 
 /** web: `const GLIDE = "translate 280ms cubic-bezier(0.32, 0.72, 0, 1)"` */
@@ -146,6 +146,19 @@ private val SEG_METRICS_LG = SegMetrics(16.sp, 22.sp, 46.dp, 18.dp)
 private fun metricsOf(size: ToggleGroupSize): SegMetrics = when (size) {
     ToggleGroupSize.Sm -> SEG_METRICS_SM
     ToggleGroupSize.Lg -> SEG_METRICS_LG
+}
+
+private fun SegMetrics.itemHeight(hasIcon: Boolean): Dp =
+    if (hasIcon) maxOf(SEG_STACK_H, height) else height
+
+/** 单选组自然高度，不含调用方的 padding。与 Compose 布局一致，段高与内边距分别取整。 */
+@Composable
+fun muiSingleToggleGroupHeight(
+    items: List<SegmentedItem>,
+    size: ToggleGroupSize = ToggleGroupSize.Sm,
+): Dp = with(LocalDensity.current) {
+    val row = if (items.isEmpty()) 0 else metricsOf(size).itemHeight(items.any { it.icon != null }).roundToPx()
+    (row + 2 * ROOT_PAD.roundToPx()).toDp()
 }
 
 /** web: `type SegBox = { x, y, w, h, on }` */
@@ -355,7 +368,7 @@ private fun SegmentedToggleGroup(
                     // 预览期间不提交，点击交给 clickable，拖动只在松手提交。
                     pending = hit
                     var d = DragState(x0 = down.position.x, baseX = seg.x, w = seg.w, dx = 0f, moved = false)
-                    motion.press(!seg.on)
+                    motion.press(!seg.on, seg.x)
                     var released = false
                     try {
                         while (true) {
@@ -370,7 +383,7 @@ private fun SegmentedToggleGroup(
                             val dy = change.position.y - down.position.y
                             if (d.dx != dx || d.moved != moved || dy != 0f || motion.following) {
                                 d = d.copy(dx = dx, moved = moved)
-                                motion.follow(d.baseX + if (moved) dx else 0f, abs(dx) - abs(dy))
+                                motion.follow(d.baseX + if (moved) dx else 0f, if (moved) 0f else abs(dx) - abs(dy))
                             }
                             if (!change.pressed) {
                                 released = true
@@ -436,7 +449,7 @@ private fun SegmentedToggleGroup(
                         .clip(CircleShape)
                         // web: SEG_TEXT / SEG_STACK 决定段盒尺寸（图标段自身内容高可能超过档位高）
                         .widthIn(min = if (item.icon != null) SegmentPreset.segmentIconWidth.dp else 0.dp)
-                        .height(if (item.icon != null) maxOf(SEG_STACK_H, metrics.height) else metrics.height)
+                        .height(metrics.itemHeight(item.icon != null))
                         .clickable(
                             interactionSource = segInteraction,
                             indication = null,

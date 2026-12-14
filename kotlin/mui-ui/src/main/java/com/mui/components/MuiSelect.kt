@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.ScrollState
@@ -28,8 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -171,13 +168,9 @@ fun MuiSelect(
                             else colors?.ink ?: palette.foreground,
                     )
                     // 下箭头：lucide ChevronDown（size-4 opacity-50），与 web 同一张图
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(MuiIcons.ChevronDown),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                            (colors?.muted ?: palette.mutedForeground).copy(alpha = if (disabled) .78f else .5f),
-                        ),
+                    MuiIcon(
+                        MuiIcons.ChevronDown,
+                        tint = (colors?.muted ?: palette.mutedForeground).copy(alpha = if (disabled) .78f else .5f),
                     )
                 }
             }
@@ -303,12 +296,7 @@ fun MuiSelect(
                                     color = if (option.disabled) mixGlass(colors?.tint ?: palette.popover,ink,.48f) else ink)
                                 if (option.value == selectedValue) {
                                     // 选中 ✓：lucide Check（size-4），右缘 pr-8 的位置由 padding 给出
-                                    androidx.compose.foundation.Image(
-                                        painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(MuiIcons.Check),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        colorFilter = ColorFilter.tint(if (option.disabled) muted else ink),
-                                    )
+                                    MuiIcon(MuiIcons.Check, tint = if (option.disabled) muted else ink)
                                 }
                             }
                         }

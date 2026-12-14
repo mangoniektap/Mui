@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -46,7 +45,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mui.icon.MuiIcons
-import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiElevation
 import com.mui.token.MuiRadius
@@ -434,7 +432,7 @@ fun MuiPaginationPrevious(
         size = ButtonSize.Default,
         enabled = enabled,
     ) {
-        MuiPaginationIcon(MuiIcons.ChevronLeft)
+        MuiIcon(MuiIcons.ChevronLeft)
         if (!isCompactWindow()) MuiText(text = "Previous")
     }
 }
@@ -464,7 +462,7 @@ fun MuiPaginationNext(
         enabled = enabled,
     ) {
         if (!isCompactWindow()) MuiText(text = "Next")
-        MuiPaginationIcon(MuiIcons.ChevronRight)
+        MuiIcon(MuiIcons.ChevronRight)
     }
 }
 
@@ -481,27 +479,6 @@ fun MuiPaginationEllipsis(
         modifier = modifier.size(36.dp),
         contentAlignment = Alignment.Center,
     ) {
-        MuiPaginationIcon(MuiIcons.Ellipsis)
+        MuiIcon(MuiIcons.Ellipsis)
     }
-}
-
-/**
- * 分页里的小图标（16dp）：颜色取按钮内容色，兜底 foreground。
- * 图形与 web 同一套（lucide 的 chevron-left / chevron-right / more-horizontal），
- * 不再用 Canvas 手画路径 —— 那套是图标集之前的遗留。
- *
- * @param icon 图标（来自 [MuiIcons]）
- */
-@Composable
-private fun MuiPaginationIcon(icon: ImageVector) {
-    val contentColor = LocalMuiContentColor.current
-    val fallback = LocalMuiPalette.current.foreground
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.graphics.vector.rememberVectorPainter(icon),
-        contentDescription = null,
-        modifier = Modifier.size(16.dp),
-        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-            if (contentColor == androidx.compose.ui.graphics.Color.Unspecified) fallback else contentColor,
-        ),
-    )
 }

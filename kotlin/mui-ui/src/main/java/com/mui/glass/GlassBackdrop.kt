@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
@@ -46,6 +47,32 @@ internal class GlassBackdropLayer(val layer: GraphicsLayer) {
 }
 
 internal val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdropLayer?> { null }
+
+/** 已知纯色直接录入共享图层，配色读取主题色，无需 GPU 回读。 */
+@Composable
+internal fun ThemeBackdrop(color: Color, content: @Composable () -> Unit) {
+    val layer = rememberGraphicsLayer()
+    val source = remember(layer) { GlassBackdropLayer(layer) }
+    Box(
+        modifier = Modifier
+            .onGloballyPositioned {
+                source.origin = it.localToRoot(Offset.Zero)
+                source.screenOrigin = it.localToScreen(Offset.Zero)
+            }
+            .drawWithCache {
+                // 在尺寸或底色改变时重录，前景动效不会重录背景。
+                if (size.width > 0 && size.height > 0) {
+                    layer.record { drawRect(color) }
+                    onDrawBehind { drawLayer(layer) }
+                } else {
+                    onDrawBehind {}
+                }
+            },
+        propagateMinConstraints = true,
+    ) {
+        CompositionLocalProvider(LocalGlassBackdrop provides source, content = content)
+    }
+}
 
 /**
  * 提供开关、滑杆和分段控件可折射的页面背景。两层内容应位于同一个 Compose 根节点。

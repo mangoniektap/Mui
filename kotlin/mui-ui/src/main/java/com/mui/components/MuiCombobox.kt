@@ -1,6 +1,5 @@
 package com.mui.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,9 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -207,8 +204,7 @@ private fun MuiComboboxInput(
                                     size = ButtonSize.IconXs,
                                     enabled = enabled,
                                 ) {
-                                    Image(rememberVectorPainter(MuiIcons.X), null, Modifier.size(12.dp),
-                                        colorFilter = ColorFilter.tint(palette.mutedForeground))
+                                    MuiIcon(MuiIcons.X, Modifier.size(12.dp))
                                 }
                             }
                         }
@@ -267,7 +263,9 @@ private fun MuiComboboxInput(
                         },
                     )
                 }
-                MuiButton(
+                MuiIconButton(
+                    icon = if (expanded) MuiIcons.ChevronUp else MuiIcons.ChevronDown,
+                    contentDescription = if (expanded) "收起选项" else "展开选项",
                     onClick = {
                         if (expanded) close() else {
                             focusRequester.requestFocus()
@@ -277,10 +275,7 @@ private fun MuiComboboxInput(
                     variant = ButtonVariant.Ghost,
                     size = ButtonSize.IconXs,
                     enabled = enabled,
-                ) {
-                    Image(rememberVectorPainter(MuiIcons.ChevronDown), "展开选项", Modifier.size(16.dp),
-                        colorFilter = ColorFilter.tint(palette.mutedForeground))
-                }
+                )
             }
         }
         if (expanded && enabled) {

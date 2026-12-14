@@ -20,21 +20,21 @@ internal object ButtonPreset {
 }
 
 internal object SegmentPreset {
-    const val segmentExpand = 120
-    const val segmentRelease = 230
+    const val segmentExpand = 158
+    const val segmentRelease = 390
+    const val segmentReturnRate = 0.74f
+    const val segmentReturnSpeed = 125f
+    const val segmentInkSpread = 1.95f
+    const val segmentDispersion = 0.79f
     const val segmentGlide = 300
-    const val segmentTapLimit = 200
-    const val segmentSettleDelay = 220
-    const val segmentSettleTime = 200
-    const val segmentSqueeze = 0.09f
-    const val segmentOverdrag = 4f
+    const val segmentOverdrag = 10f
     const val segmentPull = 0.018f
     const val segmentBaseline = 108f
     const val segmentIconWidth = 74f
-    const val segmentGrow = 0.05f
-    const val segmentScaleX = 1.24f
-    const val segmentScaleY = 1.39f
-    const val segmentCompress = 0.18f
+    const val segmentGrow = 0.04f
+    const val segmentScaleX = 1.21f
+    const val segmentScaleY = 1.38f
+    const val segmentCompress = 0.075f
     const val segmentDecay = 0.7f
     val segmentRimLight = Color(0xFF555555)
     const val segmentRimTop = 0.4f
@@ -48,7 +48,7 @@ internal object SegmentPreset {
     const val segmentArc = 0.68f
     const val segmentBand = 0.19f
     const val segmentBend = 0.39f
-    const val segmentChroma = 3.8f
+    const val segmentChroma = 2.35f
     const val segmentShade = 0.085f
     const val segmentPeak = 0.13f
     const val segmentAlpha = 0.42f

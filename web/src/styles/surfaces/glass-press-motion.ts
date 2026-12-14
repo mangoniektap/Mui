@@ -17,7 +17,7 @@ export function createGlassPressMotion(paint: (progress: number) => void, expand
         expanding = false
       }
       phase = Math.max(0, Math.min(1, phase))
-      paint(1 - (1 - phase) ** 3 * (1 + 3 * phase))
+      paint(phase * phase * (3 - 2 * phase))
       if (expanding ? phase < 1 : phase > 0) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)

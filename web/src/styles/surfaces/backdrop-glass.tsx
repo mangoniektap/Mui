@@ -23,7 +23,7 @@ type BackdropFrame<Geometry> = {
 function setFilterOptics(filter: SVGFilterElement, scale: number, strength: number) {
   const value = String(scale);
   for (const map of filter.querySelectorAll("feDisplacementMap")) map.setAttribute("scale", value);
-  filter.querySelector("feFuncA")?.setAttribute("slope", String(strength));
+  for (const alpha of filter.querySelectorAll("feFuncA")) alpha.setAttribute("slope", String(strength));
 }
 
 /** 在浏览器内部组合三通道，Canvas 只传位移和轮廓，不传页面像素。 */
@@ -212,9 +212,15 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
                   <feGaussianBlur in="rgb" stdDeviation={1} result="spread" />
                   <feComposite in="spread" in2="edge-amount" operator="in" result="edge-spread" />
                   <feComposite in="edge-spread" in2="rgb" operator="over" result="diffused" />
+                  {/* Multiply the refracted backdrop by a local gain, preserving its hue. */}
+                  <feColorMatrix in="map-b" values="0 0 1 0 0  0 0 1 0 0  0 0 1 0 0  0 0 1 0 0" result="rim-mask" />
+                  <feComponentTransfer in="rim-mask" result="rim-light">
+                    <feFuncA type="linear" slope={0} />
+                  </feComponentTransfer>
+                  <feComposite in="diffused" in2="rim-light" operator="arithmetic" k1={0.22} k2={1} result="reflected" />
                 </>
               )}
-              <feComposite in={diffuseEdges ? "diffused" : "rgb"} in2="map-r" operator="in" />
+              <feComposite in={diffuseEdges ? "reflected" : "rgb"} in2="map-r" operator="in" />
             </filter>
           ))}
         </defs>

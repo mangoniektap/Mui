@@ -12,7 +12,7 @@
 
 /* SVG 最后用位移图的 alpha 裁出透镜。叠加 CSS clip-path 会让 Edge 跳过图文组的折射。 */
 .segment-glass-live:has(> canvas) {
-  transform: scale(var(--seg-stretch, 1), calc(1 / var(--seg-stretch, 1)));
+  transform: scale(var(--seg-stretch, 1), calc(1 / (var(--seg-stretch, 1) + 0.45 * max(0, var(--seg-stretch, 1) - 1))));
   scale: calc(var(--seg-rest-x) + (1 - var(--seg-rest-x)) * var(--glass-segment-press, 0))
          calc(var(--seg-rest-y) + (1 - var(--seg-rest-y)) * var(--glass-segment-press, 0));
 }
@@ -29,6 +29,8 @@
   --glass-body-peak: var(--segment-peak);
   --glass-lens-compress: var(--segment-compress);
   --glass-lens-chroma: var(--segment-chroma);
+  --glass-ink-spread: var(--segment-ink-spread);
+  --glass-ink-dispersion: var(--segment-dispersion);
   --glass-segment-fallback-color: color-mix(in srgb, var(--glass-gray-color) calc((100% * var(--glass-gray-alpha)) * (1 - var(--segment-press)) + 12% * var(--segment-press)), transparent);
   --glass-segment-fallback-shadow: inset 0 0 8px color-mix(in srgb, var(--glass-gray-color) calc(28% * var(--segment-press)), transparent);
 }
@@ -54,8 +56,6 @@
   border-radius: var(--seg-highlight-radius, 50%);
   opacity: var(--segment-press);
   box-shadow:
-    inset 1px 1px 1.5px rgb(255 255 255 / 42%),
-    inset -1px -1px 1.5px rgb(255 255 255 / 24%),
     0 3px 7px -3px rgb(0 0 0 / 16%);
 }
 

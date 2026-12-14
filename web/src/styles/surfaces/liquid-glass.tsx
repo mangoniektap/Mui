@@ -65,7 +65,6 @@ precision mediump float;
 varying vec2 vPos;
 uniform sampler2D uTex;
 uniform sampler2D uInk; // 内容层（文字 / 图标，透明底）：只折射，不参与凹透镜缩小
-uniform vec3 uInkBase;
 uniform float uHasInk; // 0 无图文，1 画布底座上的图文，2 浏览器底座上的独立图文
 uniform vec2 uRes;
 
@@ -78,6 +77,7 @@ uniform vec2 uInverseStretch[N]; // 从屏幕几何换算到未拉伸的轮廓
 
 // ── 光学 + 外观（令牌 → uniform）──
 uniform float uBendBand; // --glass-lens-band    斜面宽度系数
+uniform vec2 uInkSpectrum;
 uniform float uArcSpread; // 沿胶囊圆弧展开的切向折射，默认关闭
 uniform float uBend; // --glass-lens-bend      静止态放大率 - 1
 uniform float uCompress; // --glass-lens-compress 中心凹透镜压缩率（常驻）：m = 1 - 本值
@@ -208,10 +208,19 @@ void main() {
       if (!liveOptics) {
         // 复用背景的弧面法线与色散，图文不参与轨道的垂直压缩。
         inkOffset = rayOffset - railOffset;
-        inkSpread = screenNormal * spread;
+        inkSpread = screenNormal * spread * uInkSpectrum.x;
       } else {
         vec2 encoded = clamp(vec2(0.5) + rayOffset / uDisplacementScale, 0.0, 1.0);
-        gl_FragColor = vec4(encoded, diffusion, 1.0) * cov;
+        // The blue displacement map has a spare channel for local reflected light.
+        float mask = diffusion;
+        if (uDisplacementChannel == 3) {
+          float lip = clamp(0.065 * mn / uDpr, 1.25, 2.25);
+          float glint = 1.0 - smoothstep(0.0, 1.05, abs(depth / uDpr - lip));
+          float light = dot(n, vec2(-0.6, -0.8));
+          mask = uArcSpread > 0.0 && uLiveBackdrop > 1.5
+            ? glint * (0.38 + 0.48 * light * light) : 0.0;
+        }
+        gl_FragColor = vec4(encoded, mask, 1.0) * cov;
         return;
       }
     }
@@ -304,7 +313,9 @@ void main() {
       // 三通道共用中心 alpha 的话，错位造成的覆盖差异会被统一裁掉，色散就没了；
       // 而且 uInk 透明底 RGB=0、青绿字 R≈0，只换 RGB 不换 alpha 也看不出差别。
       if (uHasInk > 1.5) {
-        qInk = v + inkOffset * opt;
+        // Keep the center optically enlarged and taper to the existing curved edge.
+        float zoom = 0.105 * smoothstep(0.0, 0.55 * mn, depth) * step(0.001, uArcSpread);
+        qInk = v + (inkOffset - v * zoom) * opt;
         inkR = qInk + inkSpread * opt;
         inkB = qInk - inkSpread * opt;
       }
@@ -316,9 +327,20 @@ void main() {
       sc.b = mix(sc.b, inkB4.b, inkB4.a);
       opacity = mix(opacity, vec3(1.0), vec3(inkR4.a, inkG4.a, inkB4.a));
       if (uHasInk > 1.5) {
-        float coverage = max(opacity.r, max(opacity.g, opacity.b));
-        // 图文在磨砂层上方独立合成，切换期间不会随磨砂层透明度闪灭。
-        directContent = vec4(sc + (vec3(coverage) - opacity) * uInkBase, coverage);
+        // Keep uncovered subpixels transparent. The compositor supplies the real backdrop.
+        vec4 centerInk = vec4(inkG4.rgb * inkG4.a, inkG4.a);
+        // Integrate intermediate wavelengths so thin strokes keep a continuous spectrum.
+        if (dot(inkSpread, inkSpread) > 0.01) {
+          vec4 warm = texture2D(uInk, (uCenter[i] + mix(qInk, inkR, 0.52)) / uRes);
+          vec4 cool = texture2D(uInk, (uCenter[i] + mix(qInk, inkB, 0.52)) / uRes);
+          vec3 taps = vec3(warm.r * warm.a, (warm.g * warm.a + cool.g * cool.a) * 0.5, cool.b * cool.a);
+          sc = mix(sc, taps, 0.32);
+          opacity = mix(opacity, vec3(warm.a, (warm.a + cool.a) * 0.5, cool.a), 0.32);
+        }
+        float coverage = mix(dot(opacity, vec3(0.25, 0.5, 0.25)), max(opacity.r, max(opacity.g, opacity.b)), 0.72);
+        vec3 fringe = max(vec3(coverage) - opacity, vec3(0.0));
+        vec3 dispersedInk = min(vec3(coverage), sc + 0.84 * fringe);
+        directContent = mix(centerInk, vec4(dispersedInk, coverage), uInkSpectrum.y);
         sc = vec3(0.0);
         opacity = vec3(0.0);
       }
@@ -363,6 +385,19 @@ void main() {
     sc = mix(sc, uRimLight, topLight);
     sc = mix(sc, uRimLight, bottomLight);
     sc = mix(sc, uRimDark, sideShade);
+    if (uArcSpread > 0.0 && uHasInk > 0.0) {
+      // A continuous inner caustic separated from the rim by a soft occlusion band.
+      float edge = depth / uDpr;
+      float lip = clamp(0.065 * mn / uDpr, 1.25, 2.25);
+      float glint = 1.0 - smoothstep(0.0, 1.05, abs(edge - lip));
+      float hollow = smoothstep(0.0, lip, edge) * (1.0 - smoothstep(lip, 3.5 * lip, edge));
+      float crown = smoothstep(0.0, lip, edge) * (1.0 - smoothstep(lip, 0.48 * mn / uDpr + lip, edge));
+      float shade = (hollow * 0.036 + crown * 0.072 * max(-n.y, 0.0)) * opt;
+      float gleam = glint * (0.24 + 0.30 * nUp + 0.16 * nDn) * opt;
+      // The browser brightens sampled pixels in the displacement filter.
+      sc *= (1.0 - shade) * (1.0 - gleam);
+      opacity = (1.0 - (1.0 - opacity) * (1.0 - shade)) * (1.0 - gleam);
+    }
     opacity = 1.0 - (1.0 - opacity) * (1.0 - topLight) * (1.0 - bottomLight) * (1.0 - sideShade);
 
     // ⑤ 玉档：使用不透明的主题前景色，默认纯白，盖掉本体与边缘。
@@ -812,8 +847,8 @@ function RenderGlassLens({
     }
     const u: Record<string, WebGLUniformLocation | null> = {};
     for (const n of [
-      "uTex", "uInk", "uHasInk", "uInkBase", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
-      "uBendBand", "uArcSpread", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
+      "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
+      "uBendBand", "uArcSpread", "uInkSpectrum", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
       "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
       "uGray", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
       "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
@@ -852,9 +887,15 @@ function RenderGlassLens({
       draw();
     };
     const ro = new ResizeObserver(resize);
+    const lost = () => {
+      latest.current.onOutlineChange?.(null);
+      setNoWebgl(true);
+    };
+    canvas.addEventListener("webglcontextlost", lost);
     ro.observe(canvas);
     resize();
     return () => {
+      canvas.removeEventListener("webglcontextlost", lost);
       ro.disconnect();
       glRef.current = null;
       texRef.current = null;
@@ -865,7 +906,7 @@ function RenderGlassLens({
       gl.deleteTexture(inkTex);
       gl.deleteProgram(prog);
     };
-  }, [usesPaintedBackdrop, usesInk]);
+  }, [usesPaintedBackdrop, usesInk, noWebgl]);
 
   // live 由下方 rAF 统一重绘，避免提交 React 更新时重复上传同一帧纹理。
   useEffect(() => {
@@ -1071,12 +1112,12 @@ function RenderGlassLens({
     gl.bindTexture(gl.TEXTURE_2D, inkTex);
     gl.uniform1i(u.uInk, 1);
     gl.uniform1f(u.uHasInk, directInk ? 2 : backdrop && latest.current.ink ? 1 : 0);
-    if (directInk) gl.uniform3fv(u.uInkBase, color("--mui-glass-tint", "white"));
     gl.uniform2f(u.uRes, w, h);
     uploadGeometry(geometry);
     const bendBand = num("--glass-lens-band", 0.35);
     const arcSpread = num("--glass-lens-arc-spread", 0);
     gl.uniform1f(u.uArcSpread, arcSpread);
+    gl.uniform2f(u.uInkSpectrum, num("--glass-ink-spread", 1), num("--glass-ink-dispersion", 0.48));
     const bend = num("--glass-lens-bend", 0.35);
     const compress = num("--glass-lens-compress", 0.35);
     const chroma = num("--glass-lens-chroma");

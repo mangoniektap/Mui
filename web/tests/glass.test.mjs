@@ -3,7 +3,59 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { glassBridge, tension } from "../src/styles/surfaces/glass-tension.ts"
 import { luminance,legible } from "../src/styles/surfaces/glass-color.ts"
+import { SegmentDynamics } from "../src/styles/surfaces/segment-dynamics.ts"
 import { createGlassPressMotion } from "../src/styles/surfaces/glass-press-motion.ts"
+
+test("segment stretches in flight, squeezes on reversal and settles at any refresh rate", () => {
+  for (const hz of [30, 60, 120]) {
+    const lens = new SegmentDynamics(0)
+    let min = 0, max = 0
+    for (let i = 1; i <= hz * 1.5; i++) {
+      const t = i / hz
+      lens.advance(400 * Math.max(0, Math.min(t, .8 - t)), 1500, 0, 1 / hz)
+      if (t === .4) assert.ok(lens.stretch > .07 && lens.stretch < .085)
+      if (t < .65) min = Math.min(min, lens.stretch)
+      max = Math.max(max, lens.stretch)
+    }
+    assert.ok(min < -.075 && min > -.115, String(min))
+    assert.ok(max < .1, String(max))
+    assert.ok(Math.abs(lens.x) < .1 && Math.abs(lens.stretch) < .001)
+  }
+})
+
+test("tap carries momentum into a second target and settles without snapping", () => {
+  for (const hz of [30, 60, 120]) {
+    const lens = new SegmentDynamics(0)
+    const advance = (target, frames) => {
+      for (let i = 0; i < frames; i++) lens.advance(target, 2200, 0, 1 / hz)
+    }
+    advance(74, hz / 10)
+    assert.ok(lens.x > 60 && lens.x < 74)
+    const before = lens.x
+    advance(0, 1)
+    assert.ok(lens.x > before - 16 && lens.stretch > 0)
+    advance(0, hz)
+    assert.ok(Math.abs(lens.x) < .1 && Math.abs(lens.stretch) < .001)
+  }
+})
+
+test("lift-off keeps the lens open during the crossing and delays the return squeeze", () => {
+  for (const hz of [30, 60, 120]) {
+    const lens = new SegmentDynamics(0)
+    let retract, farthest = 0, narrowest = 0, turnTime, squeezeTime
+    for (let i = 1; i <= hz; i++) {
+      lens.advance(74, 2200, 0, 1 / hz, true)
+      if (!retract && lens.canRetract(74)) retract = i / hz
+      if (lens.x > farthest) { farthest = lens.x; turnTime = i / hz }
+      if (lens.stretch < narrowest) { narrowest = lens.stretch; squeezeTime = i / hz }
+    }
+    assert.ok(retract > .15 && retract <= .22)
+    assert.ok(turnTime >= .18 && turnTime <= .24)
+    assert.ok(squeezeTime >= .30 && squeezeTime <= .39)
+    assert.ok(narrowest < -.07 && narrowest > -.11)
+    assert.ok(Math.abs(lens.x - 74) < .1 && Math.abs(lens.stretch) < .001)
+  }
+})
 
 test("gray tint fades without a mid-transition opacity spike", () => {
   for (const restAlpha of [0, .105, .14, .5, 1]) {

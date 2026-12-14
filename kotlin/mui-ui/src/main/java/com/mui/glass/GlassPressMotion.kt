@@ -9,8 +9,7 @@ import kotlinx.coroutines.flow.first
 internal class GlassPressMotion(val expandMs: Float = Tokens.motionPress.toFloat(), val releaseMs: Float = Tokens.motionPress.toFloat(), val maxStepMs: Float = Tokens.motionFrameCap.toFloat()) {
     var phase by mutableFloatStateOf(0f)
     val progress: Float get() {
-        val rest = 1f - phase
-        return 1f - rest * rest * rest * (1f + 3f * phase)
+        return phase * phase * (3f - 2f * phase)
     }
     var sequence by mutableIntStateOf(0)
     var released by mutableStateOf(true)

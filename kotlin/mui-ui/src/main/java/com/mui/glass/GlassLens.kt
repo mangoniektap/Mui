@@ -208,6 +208,8 @@ internal data class GlassOptics(
     val rimTop: Float,
     val rimBottom: Float,
     val stretch: Float?,
+    val inkSpread: Float = 1f,
+    val inkDispersion: Float = 1f,
     val restTint: Color? = null,
     val restAlpha: Float = GlassTokens.grayAlpha,
 )
@@ -330,6 +332,7 @@ internal fun GlassLens(
                 shader.setFloatUniform("uHalf", halves)
                 shader.setFloatUniform("uRadius", radii)
                 shader.setFloatUniform("uBulge", bulges)
+                shader.setFloatUniform("uInkSpectrum", optics?.inkSpread ?: 1f, optics?.inkDispersion ?: 1f)
                 shader.setFloatUniform("uArcSpread", optics?.arcSpread ?: 0f)
                 shader.setFloatUniform("uBendBand", optics?.band ?: lensBand ?: GlassTokens.lensBand)
                 shader.setFloatUniform("uBend", optics?.bend ?: GlassTokens.lensBend)

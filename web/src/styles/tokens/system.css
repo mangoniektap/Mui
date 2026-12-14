@@ -47,11 +47,13 @@
   --inertia-axis: 1.25;
   --inertia-distance: 8px;
   --inertia-strain: 0.05;
-  --spring-follow: 1444;
-  --spring-damping: 50;
-  --spring-stretch: 1156;
-  --spring-stretch-damping: 31;
-  --spring-strain: 0.21;
+  --spring-follow: 625;
+  --spring-damping: 32;
+  --spring-stretch: 625;
+  --spring-stretch-damping: 30;
+  --spring-strain: 0.08;
+  --spring-brake: 0.2;
+  --spring-memory: 145ms;
   --spring-speed: 440;
   --spring-travel: 270ms;
   --spring-release: 24px;

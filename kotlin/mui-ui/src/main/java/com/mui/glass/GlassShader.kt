@@ -77,6 +77,7 @@ uniform float uRadius[3];
 uniform float uBulge[3];
 
 uniform float uBendBand;
+uniform float2 uInkSpectrum;
 uniform float uArcSpread;
 uniform float uBend;
 uniform float uCompress;
@@ -144,7 +145,7 @@ half4 main(float2 p) {
         float2 motionScale = float2(1.0);
         if (uArcSpread > 0.0) {
             float stretch = max(0.5, 1.0 + uMotionAmp);
-            motionScale = float2(1.0 / stretch, stretch);
+            motionScale = float2(1.0 / stretch, stretch + 0.45 * max(0.0, uMotionAmp));
             vv = v * motionScale;
         } else if (uMotionAmp > 0.0005) {
             // 保体积应变 s·t=1；s 由这块玻璃在画布里的真实余量封顶。
@@ -250,16 +251,25 @@ half4 main(float2 p) {
                 // 三通道各自合成：R/B 用自己错位位置的 ink 覆盖度。
                 // 共用中心 alpha 会把错位造成的覆盖差异统一裁掉，色散就没了
                 if (uArcSpread > 0.0) {
-                    qInk = q;
-                    inkR = tapR;
-                    inkB = tapB;
+                    float2 zoom = v * (0.105 * smoothstep(0.0, 0.55 * mn, depth) * opt);
+                    qInk = q - zoom;
+                    inkR = qInk + (tapR - q) * uInkSpectrum.x;
+                    inkB = qInk + (tapB - q) * uInkSpectrum.x;
                 }
                 half4 inkR4 = sampleLayer(uCenter[i] + inkR, uRes.y);
                 half4 inkG4 = sampleLayer(uCenter[i] + qInk, uRes.y);
                 half4 inkB4 = sampleLayer(uCenter[i] + inkB, uRes.y);
+                float3 inkRGB = float3(inkR4.r, inkG4.g, inkB4.b);
                 float3 inkOpacity = float3(inkR4.a, inkG4.a, inkB4.a);
+                if (uArcSpread > 0.0 && length(inkR - qInk) > 0.1) {
+                    half4 warm = sampleLayer(uCenter[i] + mix(qInk, inkR, 0.52), uRes.y);
+                    half4 cool = sampleLayer(uCenter[i] + mix(qInk, inkB, 0.52), uRes.y);
+                    inkRGB = mix(inkRGB, float3(warm.r, (warm.g + cool.g) * 0.5, cool.b), 0.32);
+                    inkOpacity = mix(inkOpacity, float3(warm.a, (warm.a + cool.a) * 0.5, cool.a), 0.32);
+                }
+                inkOpacity = mix(float3(inkG4.a), inkOpacity, uInkSpectrum.y);
                 // AGSL 样本是预乘颜色。直接做 over，避免文字的半透明边缘再乘一次 alpha。
-                sc = sc * (1.0 - inkOpacity) + float3(inkR4.r, inkG4.g, inkB4.b);
+                sc = sc * (1.0 - inkOpacity) + mix(inkG4.rgb, inkRGB, uInkSpectrum.y);
                 opacity = mix(opacity, float3(1.0), inkOpacity);
             }
 
@@ -294,11 +304,18 @@ half4 main(float2 p) {
             sc = mix(sc, uRimDark.rgb, sideShade);
 
             if (uArcSpread > 0.0 && uHasInk > 0.0) {
+                // A continuous inner caustic separated from the rim by a soft occlusion band.
                 float edge = depth / uDpr;
-                float inset = smoothstep(0.25, 0.8, edge) * (1.0 - smoothstep(0.8, 2.2, edge));
-                float gleam = inset * (0.42 * nUp + 0.24 * nDn) * opt;
-                sc = mix(sc, float3(1.0), gleam);
-                opacity = mix(opacity, float3(1.0), gleam);
+                float lip = clamp(0.065 * mn / uDpr, 1.25, 2.25);
+                float glint = 1.0 - smoothstep(0.0, 1.05, abs(edge - lip));
+                float hollow = smoothstep(0.0, lip, edge) * (1.0 - smoothstep(lip, 3.5 * lip, edge));
+                float crown = smoothstep(0.0, lip, edge) * (1.0 - smoothstep(lip, 0.48 * mn / uDpr + lip, edge));
+                float shade = (hollow * 0.036 + crown * 0.072 * max(-n.y, 0.0)) * opt;
+                float gleam = glint * (0.24 + 0.30 * nUp + 0.16 * nDn) * opt;
+                float gain = glint * (0.38 + 0.48 * incidence * incidence) * opt;
+                sc = mix(sc * (1.0 - shade), trackG.rgb, gleam);
+                sc = min(sc + trackG.rgb * (0.22 * gain), float3(1.0));
+                opacity = mix(1.0 - (1.0 - opacity) * (1.0 - shade), float3(trackG.a), gleam);
             }
             sc = mix(sc, uJadeColor.rgb, uBody);
             float grayTint = uGrayTint * (1.0 - uGrayEdgeFade * smoothstep(0.0, 0.58 * mn, depth));

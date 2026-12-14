@@ -164,6 +164,8 @@ internal fun SegmentGlass(
             bend = SegmentPreset.segmentBend, chromaDp = SegmentPreset.segmentChroma, bodyShade = SegmentPreset.segmentShade, bodyPeak = SegmentPreset.segmentPeak,
             rimLight = SegmentPreset.segmentRimLight, rimTop = SegmentPreset.segmentRimTop, rimBottom = SegmentPreset.segmentRimBottom,
             arcSpread = SegmentPreset.segmentArc,
+            inkSpread = SegmentPreset.segmentInkSpread,
+            inkDispersion = SegmentPreset.segmentDispersion,
             band = SegmentPreset.segmentBand,
             stretch = motion.stretch, restTint = restTint, restAlpha = if (dark) SegmentPreset.segmentGrayDark else SegmentPreset.segmentGray,
         ),

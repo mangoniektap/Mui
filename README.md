@@ -12,7 +12,6 @@
 ```
 Mui/
 ├── README.md               # 产品说明
-├── git.bat/.ps1            # git管理工具
 ├── start.bat               # 启动web预览
 ├── web/                    # React 实现
 └── kotlin/                 # Kotlin 实现
@@ -23,6 +22,10 @@ Mui/
 Web 与 Kotlin 的公共默认值维护在 [令牌源目录](web/src/styles/tokens/)。单个组件的样式和动效在[对应预设](web/src/styles/presets/)中调整。共享尺寸、交互状态和动效集中在 [system.css](web/src/styles/tokens/system.css)，基础玻璃材质在 [glass.css](web/src/styles/tokens/glass.css)。预览站的「令牌」页可以查询明暗默认值并局部试调玻璃。
 
 在仓库根目录执行 `node tools/tokens.mjs` 更新两端产物，执行 `node tools/tokens.mjs --check` 只检查差异。请将源文件、生成文件和校验清单一起提交。详见[令牌维护说明](docs/component-architecture.md#跨端令牌维护)。
+
+## Android 组件调用
+
+应用根使用 `MuiTheme { … }`。主题负责默认底色和玻璃采样，按钮负责按压与内容动效。图文按钮使用 `MuiIcon` 和 `MuiText`，纯图标操作使用 `MuiIconButton`。图片背景、透明宿主和旧版迁移见 [Compose 调用规范](docs/component-architecture.md#compose-调用规范)。
 
 ## MUI 调用方自动更新规范
 

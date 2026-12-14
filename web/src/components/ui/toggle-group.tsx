@@ -346,7 +346,7 @@ function ToggleGroup({
     // 捕获在原按钮上，导航栏随页面换位置时也能收到松手事件和正确的 click。
     el.setPointerCapture(e.pointerId)
     swallow.current = false
-    glassMotion.press(el.getAttribute("data-state") !== "on")
+    glassMotion.press(el.getAttribute("data-state") !== "on", el.offsetLeft)
     // 仅预览，松手由原生点击或拖动提交一次。
     const index = segs.findIndex(s => s.x === el.offsetLeft)
     if (index >= 0) setPending(index)

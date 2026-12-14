@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,9 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -213,7 +210,7 @@ private fun MuiToastIcon(type: MuiToastType, color: Color) {
         MuiToastType.Loading -> MuiSpinner()
         MuiToastType.Success, MuiToastType.Info -> {
             val icon = if (type == MuiToastType.Success) MuiIcons.CircleCheck else MuiIcons.Info
-            Image(rememberVectorPainter(icon), null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(color))
+            MuiIcon(icon)
         }
         MuiToastType.Warning, MuiToastType.Error -> Canvas(Modifier.size(16.dp)) {
             val stroke = 1.5.dp.toPx()
