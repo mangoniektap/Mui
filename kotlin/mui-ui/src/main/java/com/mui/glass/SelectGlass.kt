@@ -13,10 +13,14 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
+import com.mui.presets.InputPreset
 import androidx.compose.ui.unit.dp
 
-internal fun selectGlassHighlight(ink: Color) = ink.copy(alpha = .09f)
+internal fun selectGlassHighlight(ink: Color, selected: Boolean, highlighted: Boolean) = when {
+    selected -> ink.copy(alpha = InputPreset.inputSelectionAlpha)
+    highlighted -> ink.copy(alpha = InputPreset.inputHighlightAlpha)
+    else -> Color.Transparent
+}
 
 /** 从原文字所在行向上下揭开面板。只动裁剪边界，不缩放字形和坐标系。 */
 @Composable
@@ -25,7 +29,7 @@ internal fun selectGlassReveal(centerPx: Float): Modifier {
     LaunchedEffect(Unit) {
         progress.animateTo(1f, tween(235, easing = CubicBezierEasing(.25f, .45f, .22f, 1f)))
     }
-    return Modifier.graphicsLayer { alpha = .55f + .45f * progress.value }
+    return Modifier
         .drawWithContent {
             val p = progress.value
             if (p >= 1f) {

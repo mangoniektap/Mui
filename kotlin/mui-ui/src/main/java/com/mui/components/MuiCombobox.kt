@@ -49,6 +49,8 @@ import androidx.compose.ui.window.Popup
 import com.mui.glass.InputGlassCapsule
 import com.mui.glass.InputGlass
 import com.mui.glass.InputGlassSurface
+import com.mui.glass.LocalInputColors
+import com.mui.glass.selectGlassHighlight
 import com.mui.icon.MuiIcons
 import com.mui.theme.LocalMuiPalette
 import com.mui.theme.muiElevation
@@ -310,7 +312,7 @@ private fun MuiComboboxInput(
 }
 
 /**
- * 下拉条目（ComboboxItem）：rounded-sm py-1.5 px-2 pr-8 text-sm；高亮 = bg-accent text-accent-foreground，
+ * 下拉条目（ComboboxItem）：rounded-sm py-1.5 px-2 pr-8 text-sm。
  * 右上角固定位置画 ✓（ItemIndicator）。
  *
  * @param option 条目文本
@@ -325,13 +327,13 @@ private fun MuiComboboxItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val palette = LocalMuiPalette.current
+    val ink = LocalInputColors.current?.ink ?: LocalMuiPalette.current.popoverForeground
     val shape = RoundedCornerShape(MuiRadius.sm)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (highlighted) palette.accent else androidx.compose.ui.graphics.Color.Transparent, shape)
+            .background(selectGlassHighlight(ink, selected, highlighted), shape)
             .clickable(
                 interactionSource = rememberMuiInteractionSource(),
                 indication = null,
@@ -343,7 +345,7 @@ private fun MuiComboboxItem(
             text = option,
             fontSize = 14.sp,
             lineHeight = 20.sp,
-            color = if (highlighted) palette.accentForeground else palette.foreground,
+            color = ink,
         )
         if (selected) {
             Box(
@@ -354,14 +356,14 @@ private fun MuiComboboxItem(
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.foundation.Canvas(modifier = Modifier.size(14.dp)) {
-                    drawComboboxCheck(palette.primary)
+                    drawComboboxCheck(ink)
                 }
             }
         }
     }
 }
 
-/** ✓ 指示器：两段折线（checkbox 的同款配方），primary 色 */
+/** ✓ 指示器：两段折线（checkbox 的同款配方） */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawComboboxCheck(color: androidx.compose.ui.graphics.Color) {
     val w = size.width
     val h = size.height

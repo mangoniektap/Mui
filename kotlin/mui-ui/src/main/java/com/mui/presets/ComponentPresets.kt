@@ -59,6 +59,8 @@ internal object SegmentPreset {
 
 internal object InputPreset {
     const val inputAlpha = 0.46f
+    const val inputSelectionAlpha = 0.09f
+    const val inputHighlightAlpha = 0.05f
     const val inputArc = 0.34f
     const val inputCompress = 0.18f
     const val inputBand = 0.2f

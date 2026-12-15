@@ -128,11 +128,156 @@ fun MuiSelect(
     var triggerWinRect by remember { mutableStateOf(IntRect.Zero) }
 
     Box(modifier = modifier) {
+        var covered = false
+        if (isOpen && triggerWidthPx > 0) {
+            val popupShape = RoundedCornerShape(14.dp)
+            val density = LocalDensity.current
+            val view = LocalView.current
+            val winH = view.rootView.height
+            val insets = view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars() or
+                android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+
+            // 等高行（与 web select-item 的 py-1.5 + text-sm/lineHeight-20 等价）：
+            // 固定行高后，选中项在浮层内的中心偏移可精确累加，item-aligned 才算得准。
+            val itemHDp = ITEM_H_DP
+            val groupHDp = GROUP_H_DP
+            val padHDp = 4 // Column 的 padding(4.dp)：行偏移要加上外层留白
+
+            // 选中项中心相对浮层内容顶的偏移（px）——按行高累计，分组标题行也算一行。
+            data class RowKind(val group: Boolean, val option: SelectOption?)
+            val rows = ArrayList<RowKind>()
+            var lastGroup: String? = null
+            options.forEach { o ->
+                if (o.group != null && o.group != lastGroup) { rows.add(RowKind(true, null)); lastGroup = o.group }
+                else if (o.group == null) { lastGroup = null }
+                rows.add(RowKind(false, o))
+            }
+            val selectedIndex = rows.indexOfFirst { it.option != null && it.option.value == selectedValue }
+                .takeIf { it >= 0 } ?: rows.indexOfFirst { it.option?.disabled == false }.coerceAtLeast(0)
+            // 与 Column 一样逐项取整，避免长列表累积像素误差。
+            val paddingPx = with(density) { padHDp.dp.roundToPx() }
+            val heights = rows.map { with(density) { (if (it.group) groupHDp else itemHDp).dp.roundToPx() } }
+            val rowTops = heights.runningFold(0, Int::plus)
+            val selectedCenter = paddingPx + rowTops[selectedIndex] +
+                (heights.getOrNull(selectedIndex) ?: 0) / 2f
+            val margin = with(density) { 10.dp.roundToPx() }
+            val topLimit = margin + (insets?.top ?: 0)
+            val bottomLimit = winH - margin - (insets?.bottom ?: 0)
+            val centerY = triggerWinRect.top + triggerWinRect.height / 2f
+            // 从锚定行向两端加入整行，避免首次打开在视口边缘露出半行文字。
+            val minHeight = with(density) { 36.dp.roundToPx() }
+            val limit = minOf(with(density) { 320.dp.roundToPx() }, bottomLimit - topLimit)
+            var first = selectedIndex
+            var end = minOf(selectedIndex + 1, rows.size)
+            fun fits(start: Int, stop: Int) = rowTops[stop] - rowTops[start] + 2 * paddingPx <= limit
+            if (fits(0, rows.size)) {
+                first = 0
+                end = rows.size
+            }
+            while (first > 0 || end < rows.size) {
+                val above = first > 0 && selectedCenter - rowTops[first - 1] <= centerY - topLimit &&
+                    fits(first - 1, end)
+                val below = end < rows.size && rowTops[end + 1] + 2 * paddingPx - selectedCenter <= bottomLimit - centerY &&
+                    fits(first, end + 1)
+                if (!above && !below) break
+                if (above && (!below || selectedIndex - first < end - selectedIndex)) first-- else end++
+            }
+            val initialScroll = rowTops[first]
+            val maxHpx = maxOf(minHeight, rowTops[end] - initialScroll + 2 * paddingPx)
+            val scrollState = remember(initialScroll) { ScrollState(initialScroll) }
+            val visibleCenter = selectedCenter - initialScroll
+
+            val gap = with(density) { 4.dp.roundToPx() }
+            val ideal = (centerY - visibleCenter).roundToInt()
+            val below = triggerWinRect.bottom + gap
+            val above = triggerWinRect.top - gap - maxHpx
+            val popupTop = when {
+                ideal < topLimit && below + maxHpx <= bottomLimit -> below
+                ideal + maxHpx > bottomLimit && above >= topLimit -> above
+                else -> ideal.coerceIn(topLimit, maxOf(topLimit, bottomLimit - maxHpx))
+            }
+            covered = popupTop < triggerWinRect.bottom && popupTop + maxHpx > triggerWinRect.top
+            val revealCenter = if (covered) visibleCenter else if (popupTop == below) 0f else maxHpx.toFloat()
+
+            Popup(
+                popupPositionProvider = SelectItemAlignedPosition(triggerWinRect, popupTop, topLimit, bottomLimit),
+                onDismissRequest = { setOpen(false) },
+                properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
+            ) {
+                val minW = with(density) { maxOf(128.dp, triggerWidthPx.toDp()) }
+                InputGlassSurface(
+                    selectGlassReveal(revealCenter)
+                        .width(IntrinsicSize.Max)
+                        .widthIn(min = minW)
+                        .heightIn(
+                            min = 36.dp,
+                            max = with(density) { maxHpx.toDp() },
+                        )
+                        .muiElevation("md", popupShape),
+                    shape = popupShape,
+                ) {
+                    val colors = LocalInputColors.current
+                    val ink = colors?.ink ?: palette.popoverForeground
+                    val muted = colors?.muted ?: palette.mutedForeground
+                    val startInset = with(density) { (12.dp.roundToPx() - paddingPx).toDp() }
+                    Column(Modifier.clip(popupShape).padding(padHDp.dp).verticalScroll(scrollState)) {
+                        var lastGroup: String? = null
+                        options.forEach { option ->
+                            if (option.group != null && option.group != lastGroup) {
+                                MuiText(
+                                    text = option.group,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(groupHDp.dp)
+                                        .padding(horizontal = 8.dp),
+                                    fontSize = 12.sp,
+                                    color = muted,
+                                )
+                                lastGroup = option.group
+                            } else if (option.group == null) {
+                                lastGroup = null
+                            }
+                            val itemInteraction = remember { MutableInteractionSource() }
+                            val pressed by itemInteraction.collectIsPressedAsState()
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(itemHDp.dp)
+                                    .clip(RoundedCornerShape(MuiRadius.sm))
+                                    .background(
+                                        selectGlassHighlight(ink, !option.disabled && option.value == selectedValue, pressed),
+                                        RoundedCornerShape(MuiRadius.sm),
+                                    )
+                                    .clickable(
+                                        interactionSource = itemInteraction,
+                                        indication = null,
+                                        enabled = !option.disabled,
+                                    ) { pick(option) }
+                                    .padding(start = startInset, end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                // web 的 ✓ 是 absolute right-2：贴着条目右缘，与文字长短无关
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                MuiText(text = option.label, fontSize = 14.sp, lineHeight = 20.sp,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (option.disabled) mixGlass(colors?.tint ?: palette.popover,ink,.48f) else ink)
+                                if (option.value == selectedValue) {
+                                    // 选中 ✓：lucide Check（size-4），右缘 pr-8 的位置由 padding 给出
+                                    MuiIcon(MuiIcons.Check, tint = if (option.disabled) muted else ink)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 触发器
         InputGlass(
             Modifier
                 .height(h)
-                .alpha(if (isOpen) 0f else 1f)
+                .alpha(if (covered) 0f else 1f)
                 .onSizeChanged {
                     triggerWidthPx = it.width
                 }
@@ -175,135 +320,6 @@ fun MuiSelect(
                 }
             }
         }
-
-        if (isOpen && triggerWidthPx > 0) {
-            val popupShape = RoundedCornerShape(14.dp)
-            val density = LocalDensity.current
-            val view = LocalView.current
-            val winH = view.rootView.height
-            val insets = view.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars() or
-                android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
-
-            // 等高行（与 web select-item 的 py-1.5 + text-sm/lineHeight-20 等价）：
-            // 固定行高后，选中项在浮层内的中心偏移可精确累加，item-aligned 才算得准。
-            val itemHDp = ITEM_H_DP
-            val groupHDp = GROUP_H_DP
-            val padHDp = 4 // Column 的 padding(4.dp)：行偏移要加上外层留白
-
-            // 选中项中心相对浮层内容顶的偏移（px）——按行高累计，分组标题行也算一行。
-            data class RowKind(val group: Boolean, val option: SelectOption?)
-            val rows = ArrayList<RowKind>()
-            var lastGroup: String? = null
-            options.forEach { o ->
-                if (o.group != null && o.group != lastGroup) { rows.add(RowKind(true, null)); lastGroup = o.group }
-                else if (o.group == null) { lastGroup = null }
-                rows.add(RowKind(false, o))
-            }
-            val selectedIndex = rows.indexOfFirst { it.option != null && it.option.value == selectedValue }
-                .takeIf { it >= 0 } ?: rows.indexOfFirst { it.option?.disabled == false }.coerceAtLeast(0)
-            // 与 Column 一样逐项取整，避免长列表累积像素误差。
-            val paddingPx = with(density) { padHDp.dp.roundToPx() }
-            val heights = rows.map { with(density) { (if (it.group) groupHDp else itemHDp).dp.roundToPx() } }
-            val rowTops = heights.runningFold(0, Int::plus)
-            val selectedCenter = paddingPx + rowTops[selectedIndex] +
-                (heights.getOrNull(selectedIndex) ?: 0) / 2f
-            val margin = with(density) { 10.dp.roundToPx() }
-            val topLimit = margin + (insets?.top ?: 0)
-            val bottomLimit = winH - margin - (insets?.bottom ?: 0)
-            val centerY = triggerWinRect.top + triggerWinRect.height / 2f
-            // 从锚定行向两端加入整行，避免首次打开在视口边缘露出半行文字。
-            val minHeight = with(density) { 36.dp.roundToPx() }
-            val limit = minOf(with(density) { 320.dp.roundToPx() }, bottomLimit - topLimit)
-            var first = selectedIndex
-            var end = minOf(selectedIndex + 1, rows.size)
-            fun fits(start: Int, stop: Int) = rowTops[stop] - rowTops[start] + 2 * paddingPx <= limit
-            while (true) {
-                val above = first > 0 && selectedCenter - rowTops[first - 1] <= centerY - topLimit &&
-                    fits(first - 1, end)
-                val below = end < rows.size && rowTops[end + 1] + 2 * paddingPx - selectedCenter <= bottomLimit - centerY &&
-                    fits(first, end + 1)
-                if (!above && !below) break
-                if (above && (!below || selectedIndex - first < end - selectedIndex)) first-- else end++
-            }
-            val initialScroll = rowTops[first]
-            val maxHpx = maxOf(minHeight, rowTops[end] - initialScroll + 2 * paddingPx)
-            val scrollState = remember(initialScroll) { ScrollState(initialScroll) }
-            val visibleCenter = selectedCenter - initialScroll
-
-            Popup(
-                popupPositionProvider = SelectItemAlignedPosition(triggerWinRect, visibleCenter, topLimit, bottomLimit),
-                onDismissRequest = { setOpen(false) },
-                properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
-            ) {
-                val minW = with(density) { maxOf(128.dp, triggerWidthPx.toDp()) }
-                InputGlassSurface(
-                    selectGlassReveal(visibleCenter)
-                        .width(IntrinsicSize.Max)
-                        .widthIn(min = minW)
-                        .heightIn(
-                            min = 36.dp,
-                            max = with(density) { maxHpx.toDp() },
-                        )
-                        .muiElevation("md", popupShape),
-                    shape = popupShape, tintAlpha = .82f,
-                ) {
-                    val colors = LocalInputColors.current
-                    val ink = colors?.ink ?: palette.popoverForeground
-                    val muted = colors?.muted ?: palette.mutedForeground
-                    val startInset = with(density) { (12.dp.roundToPx() - paddingPx).toDp() }
-                    Column(Modifier.clip(popupShape).padding(padHDp.dp).verticalScroll(scrollState)) {
-                        var lastGroup: String? = null
-                        options.forEach { option ->
-                            if (option.group != null && option.group != lastGroup) {
-                                MuiText(
-                                    text = option.group,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(groupHDp.dp)
-                                        .padding(horizontal = 8.dp),
-                                    fontSize = 12.sp,
-                                    color = muted,
-                                )
-                                lastGroup = option.group
-                            } else if (option.group == null) {
-                                lastGroup = null
-                            }
-                            val itemInteraction = remember { MutableInteractionSource() }
-                            val pressed by itemInteraction.collectIsPressedAsState()
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(itemHDp.dp)
-                                    .clip(RoundedCornerShape(MuiRadius.sm))
-                                    // web 只有 focus/hover 才铺 accent 底，选中态只靠右侧 ✓ 表达
-                                    .background(
-                                        if (pressed) selectGlassHighlight(ink) else androidx.compose.ui.graphics.Color.Transparent,
-                                        RoundedCornerShape(MuiRadius.sm),
-                                    )
-                                    .clickable(
-                                        interactionSource = itemInteraction,
-                                        indication = null,
-                                        enabled = !option.disabled,
-                                    ) { pick(option) }
-                                    .padding(start = startInset, end = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                // web 的 ✓ 是 absolute right-2：贴着条目右缘，与文字长短无关
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                MuiText(text = option.label, fontSize = 14.sp, lineHeight = 20.sp,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp), maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = if (option.disabled) mixGlass(colors?.tint ?: palette.popover,ink,.48f) else ink)
-                                if (option.value == selectedValue) {
-                                    // 选中 ✓：lucide Check（size-4），右缘 pr-8 的位置由 padding 给出
-                                    MuiIcon(MuiIcons.Check, tint = if (option.disabled) muted else ink)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -319,7 +335,7 @@ private const val GROUP_H_DP = 28
 /** 选中行的视口中心已经扣除了初始滚动量，后续用户滚动不带动弹层。 */
 private class SelectItemAlignedPosition(
     private val triggerRect: IntRect,
-    private val visibleCenter: Float,
+    private val popupTop: Int,
     private val topLimit: Int,
     private val bottomLimit: Int,
 ) : PopupPositionProvider {
@@ -331,10 +347,9 @@ private class SelectItemAlignedPosition(
     ): IntOffset {
         val x = if (layoutDirection == LayoutDirection.Ltr) triggerRect.left
             else triggerRect.right - popupContentSize.width
-        val y = (triggerRect.top + triggerRect.height / 2f - visibleCenter).roundToInt()
         return IntOffset(
             x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
-            y.coerceIn(topLimit, maxOf(topLimit, bottomLimit - popupContentSize.height)),
+            popupTop.coerceIn(topLimit, maxOf(topLimit, bottomLimit - popupContentSize.height)),
         )
     }
 }

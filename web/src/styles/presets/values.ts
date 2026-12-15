@@ -52,6 +52,8 @@ export const segmentPreset = {
 } as const
 export const inputPreset = {
   "inputAlpha": 0.46,
+  "inputSelectionAlpha": 0.09,
+  "inputHighlightAlpha": 0.05,
   "inputArc": 0.34,
   "inputCompress": 0.18,
   "inputBand": 0.2,

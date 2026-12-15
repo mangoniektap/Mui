@@ -1,5 +1,7 @@
-.mui-input-glass {
+.mui-input-glass, [data-slot="select-content"], [data-slot="combobox-content"] {
   --input-alpha: 0.46;
+  --input-selection-alpha: 0.09;
+  --input-highlight-alpha: 0.05;
   --input-arc: 0.34;
   --input-compress: 0.18;
   --input-band: 0.2;
