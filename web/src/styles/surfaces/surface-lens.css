@@ -1,0 +1,14 @@
+.mui-frosted-panel {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mui-frosted-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--card) calc(100% * var(--glass-frost-panel)), transparent);
+}

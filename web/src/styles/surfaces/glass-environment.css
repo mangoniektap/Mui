@@ -1,5 +1,5 @@
 /* 两侧按同一帧的切面移除原有描边、阴影和透镜，再绘制新的连续外沿。 */
-.mui-button-glass::before, .mui-button-optics, .mui-input-glass, .segment-glass-track::before {
+.mui-button-glass::before, .mui-button-optics, .mui-input-glass, .segment-track-optics, .segment-glass-track::before {
   clip-path: var(--mui-glass-contour, none);
 }
 [data-mui-glass] { --mui-glass-contour: none }

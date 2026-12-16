@@ -1,7 +1,7 @@
 import { tokens as T } from "../tokens/system.ts";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
-import { glassMaterial, grayBlend } from "./glass-material";
+import { glassMaterial, grayBlend, frostOptics, type GlassBody } from "./glass-material";
 import { cn } from "@/lib/utils";
 import { useBackdropGlass } from "@/styles/surfaces/backdrop-glass";
 
@@ -38,7 +38,7 @@ import { useBackdropGlass } from "@/styles/surfaces/backdrop-glass";
  * （fallback），不冒充玻璃。参数从 --glass-lens-* 读取，在
  * canvas 元素上读——调用方在哪一层改令牌，引擎都跟着变。
  *
- * 档位：只有 transparent 是玻璃（opt = 1）；jade / gray 是磨砂，整套光学关掉。
+ * 档位：transparent / frosted 保留光学，jade 为实色，gray 为半透膜。
  * 斜面带宽沿轮廓弧度分布（--glass-lens-span 给保持满值的固定段，之后收到顶底 0），
  * 凹透镜（全域）由 --glass-lens-compress 常驻控制，透明档静止也能把背景导轨吸窄。
  */
@@ -89,6 +89,7 @@ uniform vec3 uJadeColor;
 uniform float uBody; // 玉白权重 0..1（本体档位 0→1 段）
 uniform float uGray; // 平灰权重 0..1（本体档位 1→2 段）：满灰时把全部光学关掉
 uniform float uGrayTint;
+uniform vec2 uFrost; // 磨砂着色、斜面清晰度
 uniform vec3 uGrayColor; // --glass-gray-color 平灰档的灰（亮/暗两套对基线等距）
 uniform float uGrayEdgeFade; // --glass-gray-edge-fade 平灰从轮廓向中心的衰减量
 uniform vec3 uBodyColor; // --glass-body-color 灰本体的颜色
@@ -170,6 +171,7 @@ void main() {
     float bevel = mn * uBendBand; // 斜面宽度
     vec2 n = sdfNormal(vv, vec2(bw, bh), br); // 轮廓外法线
 
+    float sharpEdge = uFrost.y * (1.0 - smoothstep(0.0, max(bevel, 0.001), depth));
     vec2 inkOffset = vec2(0.0);
     vec2 inkSpread = vec2(0.0);
     if (liveOptics || uHasInk > 1.5) {
@@ -212,7 +214,7 @@ void main() {
       } else {
         vec2 encoded = clamp(vec2(0.5) + rayOffset / uDisplacementScale, 0.0, 1.0);
         // The blue displacement map has a spare channel for local reflected light.
-        float mask = diffusion;
+        float mask = uDisplacementChannel == 1 ? sharpEdge : diffusion;
         if (uDisplacementChannel == 3) {
           float lip = clamp(0.065 * mn / uDpr, 1.25, 2.25);
           float glint = 1.0 - smoothstep(0.0, 1.05, abs(depth / uDpr - lip));
@@ -284,7 +286,7 @@ void main() {
         offset *= smoothstep(0.0, uDisplacementEdgeJoin, depth);
       }
       vec2 encoded = clamp(vec2(0.5) + offset, 0.0, 1.0);
-      gl_FragColor = vec4(encoded * cov, 0.0, cov);
+      gl_FragColor = vec4(encoded * cov, sharpEdge * cov, cov);
       return;
     }
 
@@ -366,7 +368,7 @@ void main() {
     thick *= 1.0 - uBodyFadeX * sideIn * abs(n.x);
     // 中央透光，厚度着色集中在弧面，避免整块出现横向灰带。
     float bevelWeight = 1.0 - smoothstep(0.0, max(bevel, 0.001), depth);
-    float tint = uBodyShade * thick * (0.16 + 0.84 * bevelWeight) * opt;
+    float tint = mix(uFrost.x, 1.0, uBodyShade * thick * (0.16 + 0.84 * bevelWeight)) * opt;
     sc = mix(sc, uBodyColor, tint);
     opacity = mix(opacity, vec3(1.0), tint);
 
@@ -435,7 +437,7 @@ void main() {
 
   // uFill = 1：画布自己就是这一幕的背景（舞台），轮廓外继续铺背面。
   // 否则输出预乘 alpha，轮廓外 alpha = 0，DOM 原样透出来。
-  // uAlpha：轮廓内的不透明度。平灰档是磨砂半透明，压到 0.5 上下，底下的 DOM（字、图标）
+  // uAlpha：轮廓内的不透明度。灰档是半透明膜，压到 0.5 上下，底下的 DOM（字、图标）
   // 才会真的透出来——否则画布整块盖住段，字就没了。
   float aa = a * uAlpha;
   gl_FragColor = uFill > 0.5 ? vec4(col, 1.0) : vec4(col * aa, aa);
@@ -537,7 +539,7 @@ function createRenderer(canvas: HTMLCanvasElement, usesPaintedBackdrop: boolean)
     "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
     "uBendBand", "uArcSpread", "uInkSpectrum", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
     "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
-    "uGray", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
+    "uGray", "uFrost", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
     "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
     "uDpr", "uFill", "uAlpha", "uClear",
     "uBrowserBackdrop", "uStableBackdrop", "uLiveBackdrop", "uDisplacementChannel", "uDisplacementScale", "uDisplacementEdgeJoin",
@@ -745,10 +747,10 @@ type GlassLensProps = GlassBackdrop & {
    * 本体档位：
    *   "transparent"（默认）= 透明档：竖向的灰层次 + 边缘明暗；
    *   "jade" = 玉白档：整块纯白不透明；
-   *   "gray" = 平灰档：可按轮廓分布的灰色磨砂，保留背面的可见度。
-   * 三档之间靠 CSS 过渡两条通道（--glass-jade / --glass-gray）插值，不要在这边做动画。
+   *   "gray" = 半透明灰膜，不模糊背景；
+   *   "frosted" = 磨砂，背景柔化，斜面仍有折射和色散。
    */
-  body?: "transparent" | "jade" | "gray";
+  body?: GlassBody;
   /**
    * 按住状态：引擎自己跑按压动画（animateGlassPress / --glass-press-duration），
    * 进度只驱动 shapes[].swell 与换档，不参与光学。所有玻璃共用这一条，
@@ -785,16 +787,16 @@ export function GlassLens(props: GlassLensProps & (PressMaterial | { restBody?: 
   // 完全不透明的静止玉无需背景取样或独占 WebGL 上下文。
   if (restBody === "jade" && bodyProgress === 0 && props.shapes.length === 1) {
     const {cx, cy, hw, hh, radius} = props.shapes[0];
-    return <div className={cn("relative", props.className)} style={materialStyle}>
+    return <div data-glass-body="jade" className={cn("relative", props.className)} style={materialStyle}>
       <div className="absolute" style={{left: cx - hw, top: cy - hh, width: hw * 2, height: hh * 2,
         borderRadius: radius, backgroundColor: jadeColor ?? "white"}} />
     </div>;
   }
-  return <RenderGlassLens {...lens} materialStyle={materialStyle} />;
+  return <RenderGlassLens {...lens} materialStyle={materialStyle} restMaterial={restBody} />;
 }
 
 function RenderGlassLens({
-  materialStyle,
+  materialStyle, restMaterial,
   shapes,
   backdrop,
   browserBackdrop = false,
@@ -811,14 +813,14 @@ function RenderGlassLens({
   fallback,
   ink,
   onOutlineChange,
-}: GlassLensProps & { materialStyle?: CSSProperties }) {
+}: GlassLensProps & { materialStyle?: CSSProperties; restMaterial?: PressMaterial["restBody"] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [noWebgl, setNoWebgl] = useState(false);
   const usesPaintedBackdrop = backdrop !== undefined;
   const usesInk = ink !== undefined;
   const stableBackdrop = stabilizeBackdrop && browserBackdrop && !usesPaintedBackdrop;
   const diffuseBackdrop = browserBackdrop && !usesPaintedBackdrop && !stableBackdrop;
-  const page = useBackdropGlass<LensGeometry>(browserBackdrop && !noWebgl, diffuseBackdrop);
+  const page = useBackdropGlass<LensGeometry>(browserBackdrop && !noWebgl, diffuseBackdrop, body === "frosted");
   /** 按压进度：pressed 时引擎自己跑那条共用动画；给了 lens 就用调用方那份 */
   const press = useGlassPress(pressed);
   const lens = lensProp ?? press;
@@ -832,12 +834,14 @@ function RenderGlassLens({
   const texRef = useRef<{
     off: HTMLCanvasElement;
     ctx: CanvasRenderingContext2D | null;
+    frost?: HTMLCanvasElement;
     inkOff: HTMLCanvasElement;
     inkCtx: CanvasRenderingContext2D | null;
   } | null>(null);
   /** 背面纹理脏了（换主题 / 换令牌）：下一次 draw 先重画再上传 */
   const dirty = useRef(true);
-  const latest = useRef({ shapes, backdrop, ink, live, fillOutside, lens, motion, motionReference, browserBackdrop, stableBackdrop, onOutlineChange });
+  const latest = useRef({ body, shapes, backdrop, ink, live, fillOutside, lens, motion, motionReference, browserBackdrop, stableBackdrop, onOutlineChange });
+  latest.current.body = body;
   latest.current.shapes = shapes;
   latest.current.backdrop = backdrop;
   latest.current.ink = ink;
@@ -945,7 +949,7 @@ function RenderGlassLens({
       // 临时控件卸载即归还上下文，避免等待 GC 时挤掉仍在使用的透镜。
       if (!canvas.isConnected && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [usesPaintedBackdrop, usesInk, shared, noWebgl]);
+  }, [usesPaintedBackdrop, usesInk, shared, noWebgl, body === "frosted"]);
 
   // live 由下方 rAF 统一重绘，避免提交 React 更新时重复上传同一帧纹理。
   useEffect(() => {
@@ -999,6 +1003,7 @@ function RenderGlassLens({
       const v = parseFloat(cs.getPropertyValue(name));
       return Number.isFinite(v) ? v : fb;
     };
+    const frost = frostOptics(latest.current.body, num("--glass-frost-blur"), num("--glass-frost-alpha"), num("--glass-frost-edge"));
     /** 读颜色令牌：任意 CSS 颜色 → sRGB 0..1，读不到就用兜底色 */
     const color = (name: string, fb: string) =>
       parseColor(cs.getPropertyValue(name)) ?? parseColor(fb) ?? [0, 0, 0];
@@ -1128,10 +1133,22 @@ function RenderGlassLens({
     if ((backdrop || directInk) && t?.ctx && (latest.current.live || dirty.current)) {
       if (backdrop) {
         backdrop(t.ctx, w, h, dpr);
+        let pixels = t.off;
+        if (frost.blur > 0) {
+          const soft = t.frost ??= document.createElement("canvas");
+          if (soft.width !== w || soft.height !== h) { soft.width = w; soft.height = h; }
+          const ctx = soft.getContext("2d");
+          if (ctx) {
+            ctx.globalCompositeOperation = "copy";
+            ctx.filter = `blur(${frost.blur * dpr}px)`;
+            ctx.drawImage(t.off, 0, 0);
+            pixels = soft;
+          }
+        }
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex);
         gl.texImage2D(
-          gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.off
+          gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels
         );
       }
       if (t.inkCtx) {
@@ -1185,16 +1202,21 @@ function RenderGlassLens({
     // jade 那条始终 0，所以过渡路径上不会经过"纯白"。
     const jade = Math.min(1, Math.max(0, num("--glass-jade", 0)));
     const gray = Math.min(1, Math.max(0, num("--glass-gray", 0)));
+    if (restMaterial && canvas?.parentElement) {
+      const current = jade >= .999 ? "jade" : gray >= .999 ? "gray" : "transparent";
+      if (canvas.parentElement.dataset.glassBody !== current) canvas.parentElement.dataset.glassBody = current;
+    }
     gl.uniform1f(u.uBody, jade);
     if (jade > 0) {
       gl.uniform3fv(u.uJadeColor, cs.getPropertyValue("--glass-jade-color").trim() === "currentColor"
         ? color("color", "white") : color("--glass-jade-color", "white"));
     }
+    gl.uniform2f(u.uFrost, frost.alpha, frost.edge);
     gl.uniform1f(u.uGray, gray);
     gl.uniform3fv(u.uGrayColor, color("--glass-gray-color", "oklch(0.82 0 0)"));
     gl.uniform1f(u.uGrayEdgeFade, Math.min(1, Math.max(0, num("--glass-gray-edge-fade"))));
     // 平灰档的不透明度：整块玻璃（含它盖住的 DOM）按这个比例与背面混合。
-    // 压到 0.5 上下 ⇒ 底下的字透得出来，磨砂玻璃才是"透明"的而不是一块板。
+    // 半透灰膜保留下方文字。
     const blend = grayBlend(gray, num("--glass-gray-alpha", 0.5));
     gl.uniform1f(u.uGrayTint, blend.tint);
     gl.uniform1f(u.uAlpha, blend.alpha);
@@ -1232,11 +1254,11 @@ function RenderGlassLens({
         const paintedPosition = backdrop && bounds ? [bounds.x, bounds.y] : [];
         const animatedGeometry = stableBackdrop ? [] : [...bul, ...inverseStretch];
         const bakedStrength = backdrop ? [jade, gray] : [];
-        const key = [width, height, dpr, Number(backdrop !== undefined), Number(stableBackdrop),
+        const key = [width, height, dpr, frost.blur, frost.edge, Number(backdrop !== undefined), Number(stableBackdrop),
           bendBand, arcSpread, bend, compress, chroma, span, decay, ...paintedPosition, ...cen, ...hal, ...rad, ...animatedGeometry, backdropMode, ...bakedStrength]
           .map((value) => Math.round(value * 100)).join(",");
         page.publish({
-          key, width, height, scale,
+          key, width, height, scale, frostBlur: frost.blur,
           geometry: liveBackdrop ? { viewport: `${w}x${h}@${dpr}`, shape: geometry } : undefined,
           onPresented: liveBackdrop ? draw : undefined,
           draw(target, channel) {
@@ -1300,16 +1322,25 @@ function RenderGlassLens({
     body === "jade" ? "glass-jade" : body === "gray" ? "glass-gray" : undefined;
 
   return (
-    <div className={cn("relative", bodyClass, className)} style={materialStyle}>
+    <div data-glass-body={restMaterial ?? body} data-glass-rest={restMaterial} className={cn("relative", bodyClass, className)} style={materialStyle}>
       {page.layer}
       <canvas
         key={shared ? "snapshot" : "live"}
         ref={canvasRef}
         hidden={noWebgl}
         className="absolute inset-0 h-full w-full"
-        style={{ filter: shadowFilter }}
+        style={{ filter: shadowFilter, maskImage: "var(--glass-surface-mask, none)" }}
       />
-      {noWebgl && (fallback ??
+      {noWebgl && body === "frosted" && shapes.map((shape, i) => (
+        <span key={i} aria-hidden className="absolute pointer-events-none" style={{
+          left: shape.cx - shape.hw, top: shape.cy - shape.hh,
+          width: shape.hw * 2, height: shape.hh * 2, borderRadius: shape.radius,
+          backdropFilter: "blur(var(--glass-frost-blur))",
+          maskImage: "var(--glass-surface-mask, none)",
+          backgroundColor: "color-mix(in srgb, var(--glass-body-color) calc(100% * var(--glass-frost-alpha)), transparent)",
+        }} />
+      ))}
+      {noWebgl && body !== "frosted" && (fallback ??
         shapes.map((s, i) => (
           <div
             key={i}

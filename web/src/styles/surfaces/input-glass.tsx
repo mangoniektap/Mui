@@ -106,7 +106,7 @@ export function InputGlass({ pointerScope, panel = false }: { pointerScope?: str
   return (
     <span aria-hidden="true" ref={layer} data-panel={panel || undefined} className="mui-input-glass">
       {visible && width > 0 && height > 0 && (
-        <GlassLens browserBackdrop shadow="none" className="h-full w-full"
+        <GlassLens body="frosted" browserBackdrop shadow="none" className="h-full w-full"
           shapes={[{ cx: width / 2, cy: height / 2, hw: width / 2, hh: height / 2, radius }]}
           fallback={<span />} />
       )}

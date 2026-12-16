@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import {
   animateGlassPress,
   GlassLens,
-  paintPageBackdrop,
   type LensShape,
 } from "@/styles/surfaces/liquid-glass";
 import { Demo } from "@/showcase/Demo";
@@ -165,7 +164,7 @@ function GlassCard({
             bulge: 0,
           },
         ]}
-        backdrop={(ctx, w, h) => paintPageBackdrop(ctx, w, h, ref.current)}
+        browserBackdrop body="frosted"
         className="absolute inset-0"
       />
       <span className="relative grid h-full place-items-center text-[10px] text-foreground/70">

@@ -2,31 +2,29 @@ package com.mui.glass
 
 import com.mui.presets.SegmentPreset
 
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mui.theme.LocalGlassPalette
@@ -53,32 +51,32 @@ internal fun Modifier.segmentGlassShadow(motion: SegmentGlassMotion): Modifier =
 internal fun segmentGlassMargin(width: Float, height: Float): Int =
     ceil(maxOf(height * 0.6f, width * 0.14f + height * 0.44f)).toInt()
 
-/** 底条与透镜共享一份磨砂图层。只模糊轨道附近的页面，外鼓部分由透镜直接采样。 */
+/** The moving lens samples the page itself, so only the track tint and rim need repainting. */
 internal class SegmentTrack(
     private val source: GlassBackdropLayer?,
-    private val blurred: GraphicsLayer,
     private val fill: Color,
     private val border: Color,
 ) {
-    private fun Density.sampleMargin(bounds: Size) =
-        ceil(SegmentPreset.segmentBlur.dp.toPx() * 3f + bounds.maxDimension * 0.025f).toInt()
-
-    /** 对应 Web 的 backdrop-filter: blur(4px)，在裁成胶囊前保留三倍模糊半径。 */
-    fun surface(origin: Offset?, progress: Float): Modifier = Modifier.drawWithCache {
-        val radius = SegmentPreset.segmentBlur.dp.toPx()
-        val margin = sampleMargin(size)
-        val sampleSize = IntSize(size.width.roundToInt() + 2 * margin, size.height.roundToInt() + 2 * margin)
-        val bounds = size
-        if (source != null) blurred.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
-        onDrawBehind {
-            val page = source?.origin
-            val offset = if (page != null && origin != null) page - origin else null
-            if (source != null && offset != null) {
-                blurred.record(sampleSize) {
-                    translate(offset.x + margin, offset.y + margin) { drawLayer(source.layer) }
-                }
+    @Composable
+    fun Surface(modifier: Modifier, progress: Float) {
+        var pixels by remember { mutableStateOf(IntSize.Zero) }
+        val density = LocalDensity.current.density
+        val hw = pixels.width / (2f * density)
+        val hh = pixels.height / (2f * density)
+        Box(modifier) {
+            if (hw > 0f && hh > 0f) {
+                GlassLens(
+                    body = GlassBody.FROSTED, samplePage = true, shadow = GlassShadowLevel.NONE,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 2.dp).graphicsLayer {
+                        scaleX = 1f + SegmentPreset.segmentGrow * progress
+                        scaleY = scaleX
+                    },
+                    shapes = listOf(LensShape(hw, hh, hw, hh, minOf(hw, hh))),
+                ) {}
             }
-            paint(this, bounds, progress, offset != null, margin)
+            Box(Modifier.fillMaxSize().drawWithCache {
+                onDrawBehind { paint(this, size, progress) }
+            }.padding(vertical = 2.dp).onSizeChanged { pixels = it })
         }
     }
 
@@ -86,17 +84,15 @@ internal class SegmentTrack(
     fun refract(scope: DrawScope, offset: Offset, bounds: Size, progress: Float) {
         val sampled = source?.origin != null
         if (!sampled && progress == 0f) return
-        val margin = scope.sampleMargin(bounds)
-        // 只缩小透镜内的轨道副本，外层底座保留完整的磨砂背景。
         scope.scale(1f - SegmentCompression * progress, scope.center) {
             translate(offset.x, offset.y) {
-                paint(this, bounds, progress, sampled, margin, outlineOnly = !sampled)
+                paint(this, bounds, progress, outlineOnly = !sampled)
             }
         }
     }
 
     private fun paint(
-        scope: DrawScope, bounds: Size, progress: Float, ready: Boolean, margin: Int,
+        scope: DrawScope, bounds: Size, progress: Float,
         outlineOnly: Boolean = false,
     ) = with(scope) {
         val stroke = 1.dp.toPx()
@@ -104,11 +100,6 @@ internal class SegmentTrack(
         val radius = minOf(rect.width, rect.height) / 2f
         if (radius <= stroke) return@with
         val start = Offset(rect.left, rect.top)
-        if (ready) {
-            clipPath(Path().apply { addRoundRect(rect) }) {
-                translate(-margin.toFloat(), -margin.toFloat()) { drawLayer(blurred) }
-            }
-        }
         if (!outlineOnly) {
             drawRoundRect(fill, start + Offset(stroke, stroke),
                 Size(rect.width - 2 * stroke, rect.height - 2 * stroke), CornerRadius(radius - stroke))
@@ -128,7 +119,7 @@ internal fun segmentTrack(progress: Float, colors: GlassColors): SegmentTrack {
     val weight = (if (colors.dark) SegmentPreset.segmentTrackLightDark else SegmentPreset.segmentTrackLight) * progress
     val alpha = base.alpha * (1f - weight) + light.alpha * weight
     val fill = lerp(base, light, light.alpha * weight / alpha.coerceAtLeast(0.001f)).copy(alpha = alpha)
-    return SegmentTrack(LocalGlassBackdrop.current, rememberGraphicsLayer(), fill,
+    return SegmentTrack(LocalGlassBackdrop.current, fill,
         colors.ink.copy(alpha = SegmentPreset.segmentBorderAlpha + SegmentPreset.segmentBorderPress * progress))
 }
 

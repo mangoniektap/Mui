@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui"
 
 import { toggleVariants } from "@/components/ui/toggle"
-import { SegmentGlass, segmentGlassMargin } from "@/styles/surfaces/segment-glass"
+import { SegmentGlass, SegmentTrackGlass, segmentGlassMargin } from "@/styles/surfaces/segment-glass"
 import { useSegmentGlassMotion } from "@/styles/surfaces/segment-glass-motion"
 import type { GlassOutline } from "@/styles/surfaces/liquid-glass"
 import { glassSlots, useGlassSwap } from "@/styles/surfaces/glass-content"
@@ -222,7 +222,7 @@ function ToggleGroup({
   const segmented = props.type === "single"
   const stableGlass = useBrowserBackdropOnly && stabilizeBackdrop
   const rootRef = React.useRef<HTMLDivElement>(null)
-  useGlassEnvironment(rootRef,segmented && useBrowserBackdropOnly ? "segment" : undefined)
+  useGlassEnvironment(rootRef,segmented ? "segment" : undefined)
   /** 玻璃块（= 段盒子）本身，画布比它四周各外扩 lensMargin */
   const glassRef = React.useRef<HTMLSpanElement>(null)
   /** 外扩量：paintInk 里要用，但它随段高变，用 ref 传进去 */
@@ -546,7 +546,7 @@ function ToggleGroup({
         segmented
           ? "relative inline-flex w-fit touch-none items-center rounded-full border border-input bg-card p-0.5 shadow-sm select-none"
           : "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
-        segmented && liveLens && "segment-glass-track",
+        segmented && "segment-glass-track",
         className
       )}
       {...props}
@@ -564,6 +564,7 @@ function ToggleGroup({
       onLostPointerCapture={segmented ? cancelPointer : undefined}
       onClickCapture={segmented ? handleClickCapture : undefined}
     >
+      {segmented && <SegmentTrackGlass />}
       <ToggleGroupContext.Provider value={{ variant, size, spacing, segmented }}>
         {segmented && visibleItems
           ? visibleItems.map((item) => (

@@ -34,9 +34,9 @@
 - 控件的 `backdrop` 在页面图层上绘制轨道或底座。`ink` 录制文字和图标，这一层会折射并保持原尺寸。
 - 普通按压传 `pressed`，由引擎推动外鼓。分段控件需要在快速点击时完整播放一次外鼓，因此通过 `lens` 传入自身的按压进度。小件玻璃传 `lensBand = 0.3f`。
 
-## 顶栏和底栏磨砂
+## 顶栏和底栏玻璃
 
-在视口级 `GlassBackdrop` 的 `content` 槽中调用 `MuiBarSurface`。把需要参与模糊的页面内容放进 `background`，把标题、操作按钮等前景放进栏的槽中。`bottom = true` 时栏贴底，宽视口默认给左侧栏留出 240dp。页面没有侧栏时可传 `wideBottomInset = 0.dp`。`contained = true` 时由父容器提供栏的大小和位置，`tint` 可覆盖默认的 `muted` 80% 着色。
+在视口级 `GlassBackdrop` 的 `content` 槽中调用 `MuiBarSurface`。把需要参与折射的页面内容放进 `background`，把标题、操作按钮等前景放进栏的槽中。`bottom = true` 时栏贴底，宽视口默认给左侧栏留出 240dp。页面没有侧栏时可传 `wideBottomInset = 0.dp`。`contained = true` 时由父容器提供栏的大小和位置，`tint` 可覆盖默认的 `muted` 25% 着色。统一使用 `GlassBody.FROSTED`，`blurRadius` 可调整背景模糊半径，边缘折射由引擎处理。
 
 ```kotlin
 GlassBackdrop(Modifier.fillMaxSize(), background = { PageContent() }) {

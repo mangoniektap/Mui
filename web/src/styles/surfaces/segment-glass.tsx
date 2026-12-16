@@ -4,7 +4,12 @@ import { segmentPreset } from "../presets/values.ts"
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { GlassLens, type GlassOutline } from "./liquid-glass"
+import { SurfaceLens } from "./surface-lens"
 import "./segment-glass.css"
+
+export function SegmentTrackGlass() {
+  return <SurfaceLens className="segment-track-optics" />
+}
 
 /** 玻璃滑动的缓动（与开关 thumb 的吸附同一条手感） */
 const GLIDE = "--seg-anchor-x var(--segment-glide) var(--motion-glide)"
@@ -60,7 +65,7 @@ export function SegmentGlass({
       const root = rootRef.current
       const glass = glassRef.current
       if (!root || !glass) return
-      const cs = getComputedStyle(root)
+      const cs = getComputedStyle(root, "::before")
       const r = root.getBoundingClientRect()
       const g = glass.getBoundingClientRect()
       const m = lensMargin
@@ -72,7 +77,7 @@ export function SegmentGlass({
       ctx.scale(dpr, dpr)
       ctx.clearRect(0, 0, w / dpr, h / dpr)
 
-      // 底座：实色胶囊 + 一圈投影（白底座压在白页面上，全靠这圈影子给出边界）
+      // 轨道与透镜共用同一份半透明着色。
       const radius = r.height / 2
       ctx.save()
       ctx.shadowColor = "rgba(0, 0, 0, 0.12)"

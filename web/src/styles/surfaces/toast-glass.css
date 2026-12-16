@@ -3,5 +3,4 @@
   isolation: isolate;
   background: transparent;
   border-color: transparent;
-  backdrop-filter: blur(4px) saturate(115%);
 }

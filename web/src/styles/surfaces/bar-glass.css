@@ -1,0 +1,16 @@
+.mui-bar-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  --bar-direction: to bottom;
+  --glass-surface-mask: linear-gradient(var(--bar-direction), black, rgb(0 0 0 / var(--bar-midpoint)) 50%, transparent);
+}
+.mui-bar-bottom { --bar-direction: to top }
+.mui-bar-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bar-glass-tint, var(--bar-frost-tint, color-mix(in srgb, var(--muted) calc(var(--bar-alpha) * 100%), transparent)));
+  mask-image: var(--glass-surface-mask);
+}

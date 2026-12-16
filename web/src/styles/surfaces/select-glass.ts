@@ -70,7 +70,7 @@ export function useSelectReveal(place?: (
       const top = Math.max(0, center - half)
       const bottom = Math.max(0, box.height - center - half)
       panel.style.setProperty("--select-collapsed", `inset(${top}px 0 ${bottom}px 0 round 18px)`)
-      // 先提交起始轮廓，随后由同一条 CSS 过渡处理快速反向操作。
+      // 先提交起始轮廓，再启动展开动画。
       void getComputedStyle(panel).clipPath
       panel.removeAttribute("data-measuring")
     })

@@ -3,7 +3,7 @@ package com.mui.glass
 
 import android.graphics.RuntimeShader
 
-/** 本体档位：透明 / 玉白 / 平灰（与 web 版 body prop 一一对应） */
+/** 本体档位：透明 / 玉白 / 灰膜 / 磨砂（与 web 版 body prop 一一对应） */
 enum class GlassBody {
     /** 透明档：竖向灰层次 + 边缘明暗 */
     TRANSPARENT,
@@ -11,8 +11,11 @@ enum class GlassBody {
     /** 玉白档：整块纯白不透明 */
     JADE,
 
-    /** 平灰档：均匀灰（磨砂），折射/色散/边缘高光全关 */
+    /** 灰膜档：半透明灰，折射/色散/边缘高光全关 */
     GRAY,
+
+    /** 柔化背面，斜面保留清晰折射。 */
+    FROSTED,
 }
 
 /** 玻璃影子档位：与 shadow.css 的 --shadow-glass-* 一一对应 */
@@ -61,7 +64,7 @@ const val GLASS_SHAPE_MAX = 3
  *   2) R/B 只夹「相对 q 额外」的越界：q 自己越界是凹透镜缩小所需（放行），
  *      色散多出来的越界不夹会折出接缝彩环。
  *
- * 档位：只有 TRANSPARENT 是玻璃（opt = 1）；JADE / GRAY 是磨砂，整套光学关掉。
+ * 档位：TRANSPARENT / FROSTED 保留光学，JADE 为实色，GRAY 为半透膜。
  * 斜面带宽沿轮廓弧度分布（uSpan 给保持满值的固定段，之后收到顶底 0），
  * 凹透镜（全域）由 uCompress 常驻控制，透明档静止也能把背景导轨吸窄。
  */
@@ -69,6 +72,7 @@ object GlassShaderSource {
     val agsl: String = """
 uniform shader uTex;
 uniform float uHasInk;
+uniform float3 uFrost; // 着色、斜面清晰度、柔化图层的纵向起点
 uniform float2 uRes;
 
 uniform float2 uCenter[3];
@@ -177,7 +181,7 @@ half4 main(float2 p) {
             float depth = max(-sd, 0.0);
             float mn = max(min(bw, bh), 0.001);
             float bevel = max(mn * uBendBand, 0.001);
-            // 只有透明档是玻璃；玉白 / 平灰是磨砂，整套光学都不参与
+            // 玉和灰膜逐渐退出光学，磨砂保留边缘光学
             float opt = 1.0 - max(uBody, uGray);
             float2 n = sdfNormal(vv, float2(bw, bh), br);
 
@@ -239,6 +243,12 @@ half4 main(float2 p) {
             float3 dispersed = float3(trackR.r, trackG.g, trackB.b);
             float3 sc = mix(trackG.rgb, dispersed, sharedCoverage);
             float3 opacity = float3(trackG.a);
+            if (uFrost.z > 0.0) {
+                float sharp = uFrost.y * (1.0 - smoothstep(0.0, bevel, depth));
+                half4 soft = sampleLayer(uCenter[i] + q, uFrost.z);
+                sc = mix(soft.rgb, sc, sharp);
+                opacity = mix(float3(soft.a), opacity, sharp);
+            }
             // 内容层只走凸透镜位移，不除 mc：文字 / 图标折射但不缩小。
             // 色散两层都要做：彩边主要来自文字这种高对比边缘，只给背景层分通道会看不见
             if (uHasInk > 0.5) {
@@ -285,7 +295,7 @@ half4 main(float2 p) {
             thick = thick * (1.0 - uBodyFadeX * sideIn * abs(n.x));
             // 中央透光，厚度着色集中在弧面，避免整块出现横向灰带。
             float bevelWeight = 1.0 - smoothstep(0.0, max(bevel, 0.001), depth);
-            float tint = uBodyShade * thick * (0.16 + 0.84 * bevelWeight) * opt;
+            float tint = mix(uFrost.x, 1.0, uBodyShade * thick * (0.16 + 0.84 * bevelWeight)) * opt;
             sc = mix(sc, uBodyColor.rgb, tint);
             opacity = mix(opacity, float3(1.0), tint);
 

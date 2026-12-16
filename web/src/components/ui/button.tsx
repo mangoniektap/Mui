@@ -77,7 +77,8 @@ function Button({
         glass && "mui-button-glass rounded-full", className)}
       {...props}
     >
-      {asChild ? children : <>{optics}{animateContent ? glassSlots(children) : children}</>}
+      {optics}
+      {asChild ? <Slot.Slottable>{children}</Slot.Slottable> : animateContent ? glassSlots(children) : children}
     </Comp>
   )
 }

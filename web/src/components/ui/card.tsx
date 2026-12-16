@@ -1,18 +1,30 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { classicalCardSurface } from "@/styles/surfaces/classical"
+import { SurfaceLens } from "@/styles/surfaces/surface-lens"
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+/** 放在有定位及独立层叠上下文的容器内，内容留在透镜之外。 */
+export function FrostedSurface() {
+  return <SurfaceLens shape="panel" className="mui-frosted-panel" />
+}
+
+function Card({ className, material = "solid", children, ...props }: React.ComponentProps<"div"> & {
+  material?: "solid" | "frosted"
+}) {
   return (
     <div
       data-slot="card"
       className={cn(
         "flex flex-col gap-6 rounded-xl py-6",
         classicalCardSurface,
+        material === "frosted" && "relative isolate bg-transparent",
         className
       )}
       {...props}
-    />
+    >
+      {material === "frosted" && <FrostedSurface />}
+      {children}
+    </div>
   )
 }
 

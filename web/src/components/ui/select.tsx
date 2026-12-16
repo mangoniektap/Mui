@@ -78,7 +78,7 @@ function SelectContent({
         align={align}
         {...props}
       >
-        <span className="mui-select-glass-panel" aria-hidden />
+        <InputGlass panel />
         <SelectPrimitive.Viewport
           ref={reveal}
           className={cn(

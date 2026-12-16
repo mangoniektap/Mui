@@ -16,7 +16,7 @@ test("local changes update only the component presets on both platforms", t => {
   const cwd = mkdtempSync(join(tmpdir(), "mui-tokens-"))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const presets = "web/src/styles/presets/"
-  const presetFiles = ["button","segment","input","switch","slider","toast","collapse","chat"].map(k => presets+k+".css")
+  const presetFiles = ["bar","button","segment","input","switch","slider","toast","collapse","chat"].map(k => presets+k+".css")
   for (const file of [tool, ...presetFiles, ...["colors","glass","radius","shadow","system","typography"].map(k => folder+k+".css")]) {
     mkdirSync(dirname(join(cwd, file)), { recursive: true })
     copyFileSync(join(root, file), join(cwd, file))

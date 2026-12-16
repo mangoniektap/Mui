@@ -1,4 +1,4 @@
-import { glassMaterial, grayBlend } from "../src/styles/surfaces/glass-material.ts"
+import { glassMaterial, grayBlend, frostOptics } from "../src/styles/surfaces/glass-material.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import { contourCut, glassBridge, tension } from "../src/styles/surfaces/glass-tension.ts"
@@ -55,6 +55,15 @@ test("lift-off keeps the lens open during the crossing and delays the return squ
     assert.ok(narrowest < -.07 && narrowest > -.11)
     assert.ok(Math.abs(lens.x - 74) < .1 && Math.abs(lens.stretch) < .001)
   }
+})
+
+test("frosted softens only its backdrop and preserves a sharp refracting bevel", () => {
+  for (const body of ["jade", "gray", "transparent"]) {
+    assert.deepEqual(frostOptics(body, 4, .14, .78), { blur: 0, alpha: 0, edge: 0 })
+  }
+  assert.deepEqual(frostOptics("frosted", 4, .14, .78), { blur: 4, alpha: .14, edge: .78 })
+  assert.deepEqual(frostOptics("frosted", -2, 2, -1), { blur: 0, alpha: 1, edge: 0 })
+  assert.deepEqual(grayBlend(1, .5), { alpha: .5, tint: 1 })
 })
 
 test("gray tint fades without a mid-transition opacity spike", () => {

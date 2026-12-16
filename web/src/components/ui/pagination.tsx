@@ -6,7 +6,7 @@ import {
   MoreHorizontalIcon,
 } from "lucide-react"
 
-import { buttonVariants, type Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 
 /** 拖动时的整排位移（px）与「松手吸附中」标志：Pagination 写、PaginationContent 读 */
 const PaginationDragContext = React.createContext<{ offset: number; snap: boolean }>({
@@ -384,21 +384,16 @@ function PaginationLink({
   ...props
 }: PaginationLinkProps) {
   return (
-    <a
-      aria-current={isActive ? "page" : undefined}
-      aria-disabled={disabled || undefined}
-      data-slot="pagination-link"
-      data-active={isActive}
-      className={cn(
-        buttonVariants({
-          variant: isActive ? "outline" : "ghost",
-          size,
-        }),
-        disabled && "pointer-events-none opacity-50",
-        className
-      )}
-      {...props}
-    />
+    <Button asChild variant={isActive ? "outline" : "ghost"} size={size}
+      className={cn(disabled && "pointer-events-none opacity-50", className)}>
+      <a
+        aria-current={isActive ? "page" : undefined}
+        aria-disabled={disabled || undefined}
+        data-slot="pagination-link"
+        data-active={isActive}
+        {...props}
+      />
+    </Button>
   )
 }
 

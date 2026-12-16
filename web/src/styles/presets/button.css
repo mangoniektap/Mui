@@ -2,11 +2,11 @@
   --size-button-xs: 1.5rem;
   --size-button: 2.25rem;
   --size-button-lg: 2.5rem;
-  --button-alpha: 0.84;
-  --button-secondary-alpha: 0.72;
+  --button-alpha: 0.66;
+  --button-secondary-alpha: 0.48;
   --button-outline-alpha: 0.25;
-  --button-arc: 0.32;
-  --button-compress: 0.13;
+  --button-arc: 0.46;
+  --button-compress: 0.18;
   --button-band: 0.23;
   --button-chroma: 1.1px;
   --button-shade: 0.085;

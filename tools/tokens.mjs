@@ -14,8 +14,8 @@ const camel = key => key.replace(/-(\w)/g, (_, s) => s.toUpperCase())
 const upper = name => name[0].toUpperCase() + name.slice(1)
 const catalog = {}
 const presetDir = "web/src/styles/presets/"
-const presetGroups = ["button", "segment", "input", "switch", "slider", "toast", "collapse", "chat"]
-const localKey = /^(?:button-|size-button|segment-|input-|switch-|slider-|toast-|motion-(?:chat-|collapse|switch))/
+const presetGroups = ["bar", "button", "segment", "input", "switch", "slider", "toast", "collapse", "chat"]
+const localKey = /^(?:bar-|button-|size-button|segment-|input-|switch-|slider-|toast-|motion-(?:chat-|collapse|switch))/
 function load(group, theme = false, local = false) {
   const path = (local ? presetDir : web) + group + ".css"
   const input = read(path)

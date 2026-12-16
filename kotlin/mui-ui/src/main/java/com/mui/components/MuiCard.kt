@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mui.glass.GlassTokens
+import com.mui.glass.InputGlassSurface
 import com.mui.theme.LocalMuiContentColor
 import com.mui.theme.LocalMuiPalette
 import com.mui.token.MuiRadius
@@ -43,6 +45,24 @@ fun MuiCard(
                 .border(1.dp, palette.border, shape)
                 .padding(1.dp)
                 .padding(vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            content = content,
+        )
+    }
+}
+
+/** 显式选择磨砂面板，原签名继续提供纸面卡片。 */
+@Composable
+fun MuiCard(
+    frosted: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!frosted) return MuiCard(modifier, content)
+    val shape = RoundedCornerShape(MuiRadius.xl)
+    InputGlassSurface(modifier.muiElevation("sm", shape), shape, tintAlpha = GlassTokens.frostPanel) {
+        Column(
+            modifier = Modifier.padding(1.dp).padding(vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             content = content,
         )

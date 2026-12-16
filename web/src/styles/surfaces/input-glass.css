@@ -1,7 +1,7 @@
 .mui-input-glass {
   --input-press: 0;
   --input-focus: 0;
-  --input-veil: color-mix(in srgb, var(--mui-glass-tint,var(--popover)) calc(var(--mui-glass-alpha,.59) * 100%), transparent);
+  --input-veil: color-mix(in srgb, var(--mui-glass-tint,var(--popover)) calc(var(--mui-glass-alpha,var(--input-alpha)) * 100%), transparent);
   --glass-lens-compress: var(--input-compress);
   --glass-body-shade: var(--input-shade);
   --glass-lens-band: var(--input-band);
@@ -64,28 +64,31 @@
 }
 /* Radix Presence 监听面板自身的 animationend，在收拢和淡出完成后卸载。 */
 @keyframes mui-select-dismiss {
+  0% { clip-path: inset(-16px round 8px); }
   0%, 45% { opacity: 1; }
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-slot="select-content"] {
-    clip-path: inset(-16px round 8px);
-    transition: clip-path 235ms cubic-bezier(.25,.45,.22,1);
+    /* 结束时解除裁剪，避免阻断透镜对页面的采样。 */
+    animation: mui-select-reveal 235ms cubic-bezier(.25,.45,.22,1);
   }
+  @keyframes mui-select-reveal {
+    from { clip-path: var(--select-collapsed, inset(50% 0 round 18px)); }
+    to { clip-path: inset(-16px round 8px); }
+  }
+  [data-slot="select-content"][data-measuring] { animation: none; }
   [data-slot="select-content"][data-measuring],
   [data-slot="select-content"][data-state="closed"] {
     clip-path: var(--select-collapsed, inset(50% 0 round 18px));
   }
   [data-slot="select-content"][data-state="closed"]:not([data-measuring]) {
     --select-dismiss-duration: 185ms;
-    transition-duration: var(--select-dismiss-duration);
     animation: mui-select-dismiss var(--select-dismiss-duration) ease-out both;
     pointer-events: none;
   }
 }
 [data-slot="select-content"], [data-slot="combobox-content"] {
-  /* 裁剪动画和背景采样必须在同一层，避免 clip-path 隔断子层的背景。 */
-  backdrop-filter: blur(6px) saturate(125%);
   --select-ink: var(--mui-glass-ink, var(--popover-foreground));
   --select-fill: var(--mui-glass-tint, var(--popover));
   color: var(--select-ink);
@@ -106,17 +109,6 @@
 [data-slot="select-item"] svg:not([class*="text-"]) { color: inherit }
 [data-slot="select-separator"] {
   background-color: color-mix(in srgb, var(--select-ink) 12%, transparent);
-}
-.mui-select-glass-panel {
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(175deg,#ffffff12,transparent 40%),
-    color-mix(in srgb, var(--select-fill) calc(var(--input-alpha) * 100%), transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--select-ink) 10%, transparent),
-    inset 0 1px 1px #ffffff59, inset 0 -1px 1px #ffffff26;
 }
 [data-slot="select-trigger"]:is(:disabled, [data-placeholder]),
 [data-slot="select-trigger"]:disabled svg {

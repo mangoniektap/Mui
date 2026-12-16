@@ -192,7 +192,7 @@ private data class DragState(
 /**
  * 开关组。
  *
- * - [ToggleGroupType.Single] → Web 的 `type="single"`，磨砂轨道与玻璃滑块共享页面采样。
+ * - [ToggleGroupType.Single] → Web 的 `type="single"`，玻璃轨道与玻璃滑块共享页面采样。
  * - [ToggleGroupType.Multiple] → web 的 `type="multiple"`：一排 toggle 按钮
  *
  * @param items 栏目清单
@@ -387,7 +387,6 @@ private fun SegmentRow(
             // 不裁切：玻璃画布要外扩到根容器之外（web 无 overflow:hidden）。
             .then(env.modifier)
             .segmentGlassShadow(motion)
-            .then(track.surface(origin, motion.progress))
             .pointerInput(paged, count, disabled, geom.size, size) {
                 if (disabled || geom.isEmpty()) return@pointerInput
                 awaitEachGesture {
@@ -480,13 +479,13 @@ private fun SegmentRow(
                         }
                     }
                 }
-            }
-            .padding(ROOT_PAD),
+            },
         contentAlignment = Alignment.TopStart,
     ) {
+        track.Surface(Modifier.matchParentSize(), motion.progress)
         // ── 段行：web 的 items.map ────────────────────────────────
         Row(
-            modifier = if (paged) Modifier.widthIn(max = SegmentPreset.segmentIconWidth.dp * ROW_SIZE) else Modifier,
+            modifier = Modifier.padding(ROOT_PAD).then(if (paged) Modifier.widthIn(max = SegmentPreset.segmentIconWidth.dp * ROW_SIZE) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEachIndexed { i, item ->
@@ -573,8 +572,6 @@ private fun SegmentRow(
             // 球心 / 背面全部按"浮点值 − 这个整数原点"反推，取整丢掉的小数因此不会累积。
             val originX = (glassLeft - marginPx).roundToInt()
             val originY = (placedBox.y - marginPx).roundToInt()
-            // 用实测画布原点减去实际内边距，得到相对内容区的偏移。
-            val padPx = with(density) { ROOT_PAD.roundToPx() }
             val painters: List<VectorPainter?> = items.map { item ->
                 key(item.value) { item.icon?.let { rememberVectorPainter(it) } }
             }
@@ -597,7 +594,7 @@ private fun SegmentRow(
                 segmentSize = Size(wPx, hPx),
                 restTint = env.colors.ink, dark = env.colors.dark,
                 modifier = Modifier
-                    .offset { IntOffset(originX - padPx, originY - padPx) }
+                    .offset { IntOffset(originX, originY) }
                     .glassCanvasPx(
                         widthPx = (wPx + marginPx * 2).roundToInt(),
                         heightPx = (hPx + marginPx * 2).roundToInt(),

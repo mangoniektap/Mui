@@ -60,6 +60,15 @@
 }
 
 .segment-glass-track[data-glass-dark] { --segment-light: var(--segment-track-light-dark); --glass-gray-alpha: var(--segment-gray-dark) }
+.segment-track-optics {
+  position: absolute;
+  inset: 1px -1px;
+  z-index: -2;
+  border-radius: inherit;
+  overflow: hidden;
+  scale: calc(1 + var(--segment-grow) * var(--segment-press));
+  pointer-events: none;
+}
 .segment-glass-track::before {
   content: "";
   position: absolute;
@@ -69,8 +78,6 @@
   box-shadow: var(--elevation-sm);
   background-color: color-mix(in oklab, var(--glass-rim-light) calc(100% * var(--segment-light, var(--segment-track-light)) * var(--segment-press)), color-mix(in oklab, var(--mui-glass-tint,var(--popover)) calc(var(--segment-alpha) * 100%), transparent));
   background-clip: padding-box;
-  -webkit-backdrop-filter: blur(var(--segment-blur));
-  backdrop-filter: blur(var(--segment-blur));
   scale: calc(1 + var(--segment-grow) * var(--segment-press));
   pointer-events: none;
 }

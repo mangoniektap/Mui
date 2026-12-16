@@ -4,6 +4,9 @@ package com.mui.glass
 import com.mui.token.MuiTokens as Tokens
 
 import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.EaseOut
@@ -230,6 +233,7 @@ internal fun GlassLens(
     lensCompress: Float? = null,
     lensDecay: Float? = null,
     shadow: GlassShadowLevel = GlassShadowLevel.SM,
+    frostBlur: Dp = GlassTokens.frostBlurDp.dp,
     restBody: GlassBody? = null,
     jadeColor: Color = Color.White,
     optics: GlassOptics? = null,
@@ -258,6 +262,7 @@ internal fun GlassLens(
     var lensOrigin by remember(source) { mutableStateOf<Offset?>(null) }
     val shader = remember { GlassShaderSource.compile() }
     val input = rememberGraphicsLayer()
+    val soft = if (body == GlassBody.FROSTED && frostBlur > 0.dp) rememberGraphicsLayer() else null
     val inertia = remember { GlassInertiaState() }
     val frameTick = remember { mutableIntStateOf(0) }
     val relativeMotionPosition by rememberUpdatedState(motionPosition)
@@ -314,79 +319,38 @@ internal fun GlassLens(
                 val glassShadow = shadowSpec?.color?.let { color ->
                     if (restBody == GlassBody.GRAY) color.copy(alpha = color.alpha * pressProgress) else color
                 } ?: Color.Transparent
-                val centers = FloatArray(GLASS_SHAPE_MAX * 2) { -1e4f }
-                val halves = FloatArray(GLASS_SHAPE_MAX * 2)
-                val radii = FloatArray(GLASS_SHAPE_MAX)
-                val bulges = FloatArray(GLASS_SHAPE_MAX)
-                shapes.take(GLASS_SHAPE_MAX).forEachIndexed { index, shape ->
-                    centers[index * 2] = shape.cx * dpr
-                    centers[index * 2 + 1] = shape.cy * dpr
-                    halves[index * 2] = shape.hw * dpr
-                    halves[index * 2 + 1] = shape.hh * dpr
-                    radii[index] = shape.radius * dpr
-                    bulges[index] = (shape.bulge + shape.swell * min(shape.hw, shape.hh) * 2f * pressSwell) * dpr
-                }
-
-                shader.setFloatUniform("uRes", width.toFloat(), height.toFloat())
-                shader.setFloatUniform("uCenter", centers)
-                shader.setFloatUniform("uHalf", halves)
-                shader.setFloatUniform("uRadius", radii)
-                shader.setFloatUniform("uBulge", bulges)
-                shader.setFloatUniform("uInkSpectrum", optics?.inkSpread ?: 1f, optics?.inkDispersion ?: 1f)
-                shader.setFloatUniform("uArcSpread", optics?.arcSpread ?: 0f)
-                shader.setFloatUniform("uBendBand", optics?.band ?: lensBand ?: GlassTokens.lensBand)
-                shader.setFloatUniform("uBend", optics?.bend ?: GlassTokens.lensBend)
-                shader.setFloatUniform("uCompress", lensCompress ?: GlassTokens.lensCompress)
-                shader.setFloatUniform("uChroma", (optics?.chromaDp ?: GlassTokens.lensChromaDp) * dpr)
-                shader.setFloatUniform("uSpan", GlassTokens.lensSpan)
-                shader.setFloatUniform("uDecay", lensDecay ?: GlassTokens.lensDecay)
-                shader.setFloatUniform("uBody", jadeOpacity)
-                shader.setColorUniform("uJadeColor", jadeColor.toArgb())
-                shader.setFloatUniform("uGray", grayOpacity)
-                shader.setFloatUniform("uGrayEdgeFade", GlassTokens.grayEdgeFade.coerceIn(0f, 1f))
-                shader.setColorUniform("uGrayColor", (optics?.restTint ?: glassPalette.grayColor).toArgb())
-                // 与 Web 一致，灰色按预乘透明度混合，光学效果仍沿用原始进度。
-                val grayContribution = grayOpacity * (optics?.restAlpha ?: GlassTokens.grayAlpha)
-                val layerAlpha = (1f - grayOpacity) + grayContribution
-                shader.setFloatUniform("uGrayTint", if (layerAlpha > 0f) grayContribution / layerAlpha else 0f)
-                shader.setFloatUniform("uAlpha", layerAlpha)
-                shader.setColorUniform("uBodyColor", glassPalette.bodyColor.toArgb())
-                shader.setFloatUniform("uBodyShade", optics?.bodyShade ?: GlassTokens.bodyShade)
-                shader.setFloatUniform("uBodyPeak", optics?.bodyPeak ?: GlassTokens.bodyPeak)
-                shader.setFloatUniform("uBodyFadeX", GlassTokens.bodyFadeX)
-                shader.setColorUniform("uRimLight", (optics?.rimLight ?: glassPalette.rimLight).toArgb())
-                shader.setColorUniform("uRimDark", glassPalette.rimDark.toArgb())
-                shader.setFloatUniform("uRimTop", optics?.rimTop ?: glassPalette.rimTop)
-                shader.setFloatUniform("uRimBottom", optics?.rimBottom ?: glassPalette.rimBottom)
-                shader.setFloatUniform("uRimSide", glassPalette.rimSide)
-                shader.setFloatUniform("uRimWidth", GlassTokens.rimWidthDp)
-                val horizontal = inertia.axis == 0
-                shader.setFloatUniform("uMotionAxis", if (horizontal) 1f else 0f, if (horizontal) 0f else 1f)
-                shader.setFloatUniform("uMotionAmp", optics?.stretch ?: if (motion > 0) inertia.strain else 0f)
-                shader.setFloatUniform("uDpr", dpr)
-                shader.setFloatUniform("uFill", if (fillOutside) 1f else 0f)
-                shader.setFloatUniform("uHasInk", if (ink == null) 0f else 1f)
-                shader.setColorUniform("uShadowColor", glassShadow.toArgb())
-                shader.setFloatUniform("uShadowOffset", shadowSpec?.dx?.toPx() ?: 0f, shadowSpec?.dy?.toPx() ?: 0f)
-                shader.setFloatUniform("uShadowBlur", shadowSpec?.blur?.toPx() ?: 0f)
+                val softY = if (soft == null) 0 else if (ink == null) height else height * 2
+                soft?.renderEffect = frostEffect(frostBlur.toPx())
+                configureLens(shader, width, height, dpr, shapes, glassPalette, body, softY,
+                    pressSwell, optics, lensBand, lensCompress, lensDecay, jadeOpacity, jadeColor, grayOpacity,
+                    inertia.axis == 0, if (motion > 0) inertia.strain else 0f, fillOutside, ink != null,
+                    shadowSpec, glassShadow)
                 input.renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "uTex").asComposeRenderEffect()
 
                 onDrawBehind {
                     if (live) frameTick.intValue
                     val viewport = size
-                    // 两份输入在同一张 GPU 图层里连续录制。每块都裁到逻辑画布范围，
-                    // shader 采样时再分别夹取，防止折射越界串到另一块。
-                    input.record(this, layoutDirection, IntSize(width, if (ink == null) height else height * 2)) {
+                    // 柔化副本只录入背景，图文保持原始像素。
+                    val pageOrigin = source?.screenOrigin
+                    val glassOrigin = lensOrigin
+                    fun DrawScope.paintSource() {
+                        if (source != null && pageOrigin != null && glassOrigin != null && pageOrigin.isSpecified && glassOrigin.isSpecified) {
+                            val offset = pageOrigin - glassOrigin
+                            translate(offset.x, offset.y) { drawLayer(source.layer) }
+                        }
+                        backdrop()
+                    }
+                    soft?.record(this, layoutDirection, IntSize(width, height)) { paintSource() }
+                    val rows = (if (ink == null) 1 else 2) + (if (soft == null) 0 else 1)
+                    input.record(this, layoutDirection, IntSize(width, height * rows)) {
                         clipRect(right = viewport.width, bottom = viewport.height) {
                             drawContext.size = viewport
-                            // 没有采样源时保留透明像素，让实际下层透出，避免主题底色盖住图片。
-                            val pageOrigin = source?.screenOrigin
-                            val glassOrigin = lensOrigin
-                            if (source != null && pageOrigin != null && glassOrigin != null && pageOrigin.isSpecified && glassOrigin.isSpecified) {
-                                val offset = pageOrigin - glassOrigin
-                                translate(offset.x, offset.y) { drawLayer(source.layer) }
+                            paintSource()
+                        }
+                        if (soft != null) {
+                            translate(top = softY.toFloat()) {
+                                clipRect(right = viewport.width, bottom = viewport.height) { drawLayer(soft) }
                             }
-                            backdrop()
                         }
                         if (ink != null) {
                             translate(top = viewport.height) {
@@ -401,6 +365,78 @@ internal fun GlassLens(
                 }
             },
     )
+}
+
+internal fun frostEffect(radius: Float) = if (radius > 0f) BlurEffect(radius, radius, TileMode.Clamp) else null
+
+/** 组件透镜与滚动视口边缘共用同一套着色器参数。 */
+internal fun configureLens(
+    shader: RuntimeShader, width: Int, height: Int, dpr: Float, shapes: List<LensShape>,
+    glassPalette: GlassPalette, body: GlassBody, softY: Int,
+    pressSwell: Float = 0f, optics: GlassOptics? = null,
+    lensBand: Float? = null, lensCompress: Float? = null, lensDecay: Float? = null,
+    jadeOpacity: Float = 0f, jadeColor: Color = Color.White, grayOpacity: Float = 0f,
+    horizontal: Boolean = true, strain: Float = 0f, fillOutside: Boolean = false,
+    hasInk: Boolean = false, shadowSpec: com.mui.token.GlassShadowSpec? = null,
+    glassShadow: Color = Color.Transparent,
+) {
+    val frost = body == GlassBody.FROSTED
+    shader.setFloatUniform("uFrost", if (frost) GlassTokens.frostAlpha.coerceIn(0f, 1f) else 0f,
+        if (frost) GlassTokens.frostEdge.coerceIn(0f, 1f) else 0f, softY.toFloat())
+    val centers = FloatArray(GLASS_SHAPE_MAX * 2) { -1e4f }
+    val halves = FloatArray(GLASS_SHAPE_MAX * 2)
+    val radii = FloatArray(GLASS_SHAPE_MAX)
+    val bulges = FloatArray(GLASS_SHAPE_MAX)
+    shapes.take(GLASS_SHAPE_MAX).forEachIndexed { index, shape ->
+        centers[index * 2] = shape.cx * dpr
+        centers[index * 2 + 1] = shape.cy * dpr
+        halves[index * 2] = shape.hw * dpr
+        halves[index * 2 + 1] = shape.hh * dpr
+        radii[index] = shape.radius * dpr
+        bulges[index] = (shape.bulge + shape.swell * min(shape.hw, shape.hh) * 2f * pressSwell) * dpr
+    }
+
+    shader.setFloatUniform("uRes", width.toFloat(), height.toFloat())
+    shader.setFloatUniform("uCenter", centers)
+    shader.setFloatUniform("uHalf", halves)
+    shader.setFloatUniform("uRadius", radii)
+    shader.setFloatUniform("uBulge", bulges)
+    shader.setFloatUniform("uInkSpectrum", optics?.inkSpread ?: 1f, optics?.inkDispersion ?: 1f)
+    shader.setFloatUniform("uArcSpread", optics?.arcSpread ?: 0f)
+    shader.setFloatUniform("uBendBand", optics?.band ?: lensBand ?: GlassTokens.lensBand)
+    shader.setFloatUniform("uBend", optics?.bend ?: GlassTokens.lensBend)
+    shader.setFloatUniform("uCompress", lensCompress ?: GlassTokens.lensCompress)
+    shader.setFloatUniform("uChroma", (optics?.chromaDp ?: GlassTokens.lensChromaDp) * dpr)
+    shader.setFloatUniform("uSpan", GlassTokens.lensSpan)
+    shader.setFloatUniform("uDecay", lensDecay ?: GlassTokens.lensDecay)
+    shader.setFloatUniform("uBody", jadeOpacity)
+    shader.setColorUniform("uJadeColor", jadeColor.toArgb())
+    shader.setFloatUniform("uGray", grayOpacity)
+    shader.setFloatUniform("uGrayEdgeFade", GlassTokens.grayEdgeFade.coerceIn(0f, 1f))
+    shader.setColorUniform("uGrayColor", (optics?.restTint ?: glassPalette.grayColor).toArgb())
+    // 与 Web 一致，灰色按预乘透明度混合，光学效果仍沿用原始进度。
+    val grayContribution = grayOpacity * (optics?.restAlpha ?: GlassTokens.grayAlpha)
+    val layerAlpha = (1f - grayOpacity) + grayContribution
+    shader.setFloatUniform("uGrayTint", if (layerAlpha > 0f) grayContribution / layerAlpha else 0f)
+    shader.setFloatUniform("uAlpha", layerAlpha)
+    shader.setColorUniform("uBodyColor", glassPalette.bodyColor.toArgb())
+    shader.setFloatUniform("uBodyShade", optics?.bodyShade ?: GlassTokens.bodyShade)
+    shader.setFloatUniform("uBodyPeak", optics?.bodyPeak ?: GlassTokens.bodyPeak)
+    shader.setFloatUniform("uBodyFadeX", GlassTokens.bodyFadeX)
+    shader.setColorUniform("uRimLight", (optics?.rimLight ?: glassPalette.rimLight).toArgb())
+    shader.setColorUniform("uRimDark", glassPalette.rimDark.toArgb())
+    shader.setFloatUniform("uRimTop", optics?.rimTop ?: glassPalette.rimTop)
+    shader.setFloatUniform("uRimBottom", optics?.rimBottom ?: glassPalette.rimBottom)
+    shader.setFloatUniform("uRimSide", glassPalette.rimSide)
+    shader.setFloatUniform("uRimWidth", GlassTokens.rimWidthDp)
+    shader.setFloatUniform("uMotionAxis", if (horizontal) 1f else 0f, if (horizontal) 0f else 1f)
+    shader.setFloatUniform("uMotionAmp", optics?.stretch ?: strain)
+    shader.setFloatUniform("uDpr", dpr)
+    shader.setFloatUniform("uFill", if (fillOutside) 1f else 0f)
+    shader.setFloatUniform("uHasInk", if (hasInk) 1f else 0f)
+    shader.setColorUniform("uShadowColor", glassShadow.toArgb())
+    shader.setFloatUniform("uShadowOffset", shadowSpec?.dx?.value?.times(dpr) ?: 0f, shadowSpec?.dy?.value?.times(dpr) ?: 0f)
+    shader.setFloatUniform("uShadowBlur", shadowSpec?.blur?.value?.times(dpr) ?: 0f)
 }
 
 /** 把「页面」铺满画布：透镜背面最底下的一层（调用方再往上画结构） */

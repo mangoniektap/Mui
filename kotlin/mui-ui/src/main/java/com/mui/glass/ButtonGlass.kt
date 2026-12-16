@@ -59,15 +59,13 @@ internal fun ButtonGlass(
             Box(Modifier.matchParentSize()
                 .graphicsLayer { scaleX = 1f+grow; scaleY = 1f+grow }
                 .muiElevation("xs",shape).clip(shape)) {
-                if (!grouped && LocalGlassBackdrop.current != null) {
-                    GlassLens(
-                        samplePage = true, modifier = Modifier.fillMaxSize(),
-                        shapes = listOf(LensShape(w/2,h/2,w/2,h/2,minOf(w,h)/2)),
-                        lensCompress = ButtonPreset.buttonCompress, shadow = GlassShadowLevel.NONE,
-                        optics = GlassOptics(ButtonPreset.buttonArc,ButtonPreset.buttonBand,GlassTokens.lensBend,ButtonPreset.buttonChroma,if (env.colors.dark) ButtonPreset.buttonShadeDark else ButtonPreset.buttonShade,GlassTokens.bodyPeak,
-                            glass.rimLight,glass.rimTop,glass.rimBottom,0f),
-                    ) {}
-                }
+                GlassLens(
+                    body = GlassBody.FROSTED, samplePage = true, modifier = Modifier.fillMaxSize(),
+                    shapes = listOf(LensShape(w/2,h/2,w/2,h/2,minOf(w,h)/2)),
+                    lensCompress = ButtonPreset.buttonCompress, shadow = GlassShadowLevel.NONE,
+                    optics = GlassOptics(ButtonPreset.buttonArc,ButtonPreset.buttonBand,GlassTokens.lensBend,ButtonPreset.buttonChroma,if (env.colors.dark) ButtonPreset.buttonShadeDark else ButtonPreset.buttonShade,GlassTokens.bodyPeak,
+                        glass.rimLight,glass.rimTop,glass.rimBottom,0f),
+                ) {}
                 Box(Modifier.fillMaxSize().background(env.colors.tint)
                     .background(Brush.verticalGradient(listOf(
                         Color.White.copy(alpha = (.07f+.08f*p+if (hovered) Tokens.stateHoverLift else 0f)*glint),

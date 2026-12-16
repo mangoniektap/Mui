@@ -14,7 +14,7 @@ import {
   type WeekProps,
 } from "react-day-picker"
 
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 
 type CalendarView = "week" | "month" | "year"
 const calendarViews: CalendarView[] = ["week", "month", "year"]
@@ -192,6 +192,9 @@ function MonthCalendar({
   ...props
 }: DayCalendarProps) {
   const defaultClassNames = getDefaultClassNames()
+  const MonthButton = React.useCallback((props: React.ComponentProps<"button">) => (
+    <Button variant={buttonVariant} size="icon" animateContent={false} {...props} />
+  ), [buttonVariant])
 
   return (
     <DayPicker
@@ -220,12 +223,10 @@ function MonthCalendar({
           defaultClassNames.nav
         ),
         button_previous: cn(
-          buttonVariants({ variant: buttonVariant }),
           "size-(--cell-size) p-0 select-none aria-disabled:opacity-50",
           defaultClassNames.button_previous
         ),
         button_next: cn(
-          buttonVariants({ variant: buttonVariant }),
           "size-(--cell-size) p-0 select-none aria-disabled:opacity-50",
           defaultClassNames.button_next
         ),
@@ -326,6 +327,8 @@ function MonthCalendar({
             <ChevronDownIcon className={cn("size-4", className)} {...props} />
           )
         },
+        PreviousMonthButton: MonthButton,
+        NextMonthButton: MonthButton,
         DayButton: CalendarDayButton,
         WeekNumber: ({ children, ...props }) => {
           return (

@@ -4,15 +4,20 @@ package com.mui.presets
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.Color
 
+internal object BarPreset {
+    const val barAlpha = 0.25f
+    const val barMidpoint = 0.8f
+}
+
 internal object ButtonPreset {
     const val sizeButtonXs = 24f
     const val sizeButton = 36f
     const val sizeButtonLg = 40f
-    const val buttonAlpha = 0.84f
-    const val buttonSecondaryAlpha = 0.72f
+    const val buttonAlpha = 0.66f
+    const val buttonSecondaryAlpha = 0.48f
     const val buttonOutlineAlpha = 0.25f
-    const val buttonArc = 0.32f
-    const val buttonCompress = 0.13f
+    const val buttonArc = 0.46f
+    const val buttonCompress = 0.18f
     const val buttonBand = 0.23f
     const val buttonChroma = 1.1f
     const val buttonShade = 0.085f
@@ -52,7 +57,6 @@ internal object SegmentPreset {
     const val segmentShade = 0.085f
     const val segmentPeak = 0.13f
     const val segmentAlpha = 0.42f
-    const val segmentBlur = 4f
     const val segmentGray = 0.14f
     const val segmentGrayDark = 0.105f
 }

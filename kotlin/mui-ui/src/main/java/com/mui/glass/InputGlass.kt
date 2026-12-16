@@ -107,7 +107,7 @@ internal fun InputGlassSurface(
                 }.clip(shape),
             ) {
                 GlassLens(
-                    samplePage = true,
+                    body = GlassBody.FROSTED, samplePage = true,
                     shapes = listOf(LensShape(width / 2, height / 2, width / 2, height / 2, radius)),
                     modifier = Modifier.fillMaxSize(),
                     lensCompress = InputPreset.inputCompress,

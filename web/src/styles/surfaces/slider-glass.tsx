@@ -1,7 +1,7 @@
 import "../presets/slider.css"
 import { sliderPreset } from "../presets/values.ts"
 import * as React from "react"
-import { GlassLens, paintPageBackdrop } from "./liquid-glass"
+import { GlassLens } from "./liquid-glass"
 import { createGlassPressMotion } from "./glass-press-motion"
 
 /** 拇指件尺寸（px）：胶囊，高沿用原来那个圆的直径（轨道 8px 上本来就够），只把宽度加上去 */
@@ -38,8 +38,7 @@ export function SliderGlass({thumbRef, pressed}: {
       const box =
         thumb.firstElementChild?.getBoundingClientRect() ??
         thumb.getBoundingClientRect()
-      // 页面 = 轨道身后那一层。传 root 自己会把轨道色当成页面色铺满画布
-      paintPageBackdrop(ctx, w, h, root.parentElement)
+      ctx.clearRect(0, 0, w, h)
       const track = root.querySelector<HTMLElement>('[data-slot="slider-track"]')
       if (!track) return
       const t = track.getBoundingClientRect()
@@ -95,7 +94,7 @@ export function SliderGlass({thumbRef, pressed}: {
           swell: 1, // 按住外鼓，量由引擎按 --glass-press-swell × 短边算
         },
       ]}
-      backdrop={paintBackdrop}
+      browserBackdrop backdrop={paintBackdrop}
       fallback={
         <span className="absolute inset-[var(--slider-margin)] rounded-full bg-foreground/6"
           style={{backgroundColor: "color-mix(in srgb, var(--glass-jade-color) calc(100% * var(--glass-jade)), color-mix(in srgb, var(--foreground) 6%, transparent))"}} />

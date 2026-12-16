@@ -14,6 +14,7 @@ type BackdropFrame<Geometry> = {
   width: number;
   height: number;
   scale: number;
+  frostBlur: number;
   geometry?: { viewport: string; shape: Geometry };
   draw: (canvas: HTMLCanvasElement, channel: number) => void;
   onPresented?: () => void;
@@ -27,7 +28,7 @@ function setFilterOptics(filter: SVGFilterElement, scale: number, strength: numb
 }
 
 /** 在浏览器内部组合三通道，Canvas 只传位移和轮廓，不传页面像素。 */
-export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boolean) {
+export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boolean, frosted: boolean) {
   const filterId = "mui-segment-backdrop-" + useId();
   const filters = useRef<Array<SVGFilterElement | null>>([null, null]);
   const surfaceRef = useRef<HTMLSpanElement>(null);
@@ -63,7 +64,7 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
       current.urls.forEach((url) => URL.revokeObjectURL(url));
       current.urls.clear();
     };
-  }, [enabled, diffuseEdges]);
+  }, [enabled, diffuseEdges, frosted]);
 
   function clear() {
     if (state.current.strength === 0) return;
@@ -163,6 +164,7 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
         image.setAttribute("height", String(frame.height));
         image.setAttribute("href", nextUrls[index]);
       });
+      filter.querySelector('[result="frost"]')?.setAttribute("stdDeviation", String(frame.frostBlur));
       const preparedScale = frame.scale * current.strength;
       setFilterOptics(filter, preparedScale, current.strength);
       // 让 SVG 消费者有一次完整的渲染机会处理已经解码的图，再切换可见层。
@@ -203,7 +205,16 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
               ))}
               <feBlend in="r" in2="g" mode="screen" result="rg" />
               <feBlend in="rg" in2="b" mode="screen" result="rgb" />
-              {diffuseEdges && (
+              {frosted && (
+                <>
+                  {/* 位移图 R 的蓝通道只在斜面保留清晰采样，文字始终在滤镜外。 */}
+                  <feGaussianBlur in="rgb" stdDeviation={0} edgeMode="duplicate" result="frost" />
+                  <feColorMatrix in="map-r" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0" result="bevel" />
+                  <feComposite in="rgb" in2="bevel" operator="in" result="sharp" />
+                  <feComposite in="sharp" in2="frost" operator="over" result="frosted" />
+                </>
+              )}
+              {diffuseEdges && !frosted && (
                 <>
                   <feColorMatrix in="map-g" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0" result="edge-opacity" />
                   <feComponentTransfer in="edge-opacity" result="edge-amount">
@@ -220,12 +231,12 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
                   <feComposite in="diffused" in2="rim-light" operator="arithmetic" k1={0.22} k2={1} result="reflected" />
                 </>
               )}
-              <feComposite in={diffuseEdges ? "reflected" : "rgb"} in2="map-r" operator="in" />
+              <feComposite in={frosted ? "frosted" : diffuseEdges ? "reflected" : "rgb"} in2="map-r" operator="in" />
             </filter>
           ))}
         </defs>
       </svg>
-      <span ref={surfaceRef} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
+      <span ref={surfaceRef} style={{ maskImage: "var(--glass-surface-mask, none)" }} aria-hidden="true" className="absolute inset-0 pointer-events-none" />
     </>
   );
   return { layer, publish, clear, presentedGeometry };

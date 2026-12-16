@@ -122,7 +122,7 @@ function ComboboxContent({
           )}
           {...props}
         >
-          <span className="mui-select-glass-panel" aria-hidden />
+          <InputGlass panel />
           {children}
         </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
