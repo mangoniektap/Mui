@@ -75,6 +75,32 @@ git -c http.curloptResolve=github.com:443:20.205.243.166 -c "alias.mui-sync=!sh 
 
 验收时核对正常入口与配置缓存下的行为。对照 `git -C libs/mui rev-parse HEAD` 与远端 `main`，模拟断网并检查退出码和命令，手动同步后重新构建，再确认后续构建恢复联网。检查各平台同步后子模块干净且与远端版本一致。不得改动主项目的暂存区或自动提交。
 
+### 同一台机器反复连接超时
+
+如果手动同步成功，但后续构建又报 `github.com:443` 超时，先确认 `libs/mui` 已初始化，且 `origin` 使用 GitHub HTTPS 地址。在调用项目根目录分别测试默认连接和指定地址。已有本地配置时，第一条连接测试也会使用该配置。
+
+```shell
+git -C libs/mui config --local --get-all http.curloptResolve
+git -C libs/mui ls-remote origin refs/heads/main
+git -C libs/mui -c http.curloptResolve=github.com:443:20.205.243.166 ls-remote origin refs/heads/main
+```
+
+仅当默认连接反复超时、指定地址能返回 `main` 的 SHA，且第一条命令没有列出已有映射时，才在本机为这个子模块保存已验证的地址。示例 IP 可能变化。首次克隆尚未完成时，先用上面的 `--prepare` 命令初始化子模块。
+
+```shell
+git -C libs/mui config --local http.curloptResolve github.com:443:20.205.243.166
+git -C libs/mui ls-remote origin refs/heads/main
+```
+
+连续执行两次原构建命令，确认两次都能核验远端版本。此配置仅影响本地子模块，保留 HTTPS 证书校验。不要写入全局 Git 配置或同步脚本。每次构建仍按原规则检查远端，失败即停止。
+
+切换网络、默认连接恢复或指定地址失效时，移除这条映射并重新测试。
+
+```shell
+git -C libs/mui config --local --fixed-value --unset-all http.curloptResolve github.com:443:20.205.243.166
+git -C libs/mui ls-remote origin refs/heads/main
+```
+
 ### Android 接入
 
 让 `ANDROID_HOME` 指向安装了 Mui 所需 compileSdk 的 Android SDK，供接入项目和包含构建使用。
