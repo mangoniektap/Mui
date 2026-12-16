@@ -33,7 +33,7 @@ object GlassTokens {
         rimBottom = 0.35f,
         rimSide = 0.4f,
     )
-    const val frostBlurDp = 4f
+    const val frostBlurDp = 3f
     const val frostPanel = 0.52f
     const val frostAlpha = 0.14f
     const val frostBand = 0.58f

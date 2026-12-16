@@ -128,7 +128,7 @@ Web 使用 CSS px，Kotlin 使用 dp，在渲染与手势边界按屏幕密度�
 
 ## 磨砂玻璃
 
-Web 传 `body="frosted"`，Kotlin 传 `body = GlassBody.FROSTED`。引擎按 `--glass-frost-blur` 柔化背景（默认 4 CSS px / dp），`--glass-frost-alpha` 控制本体着色（14%）。三通道折射始终采样同一份柔化背景，边缘不混入原图。磨砂四边沿法线向内采样，折射带宽为半短边的 58%（`--glass-frost-band`），上限 18 CSS px / dp（`--glass-frost-limit`）。位移和色散向中心衰减至零。带宽设为 0 时仅关闭折射和色散，磨砂半径与本体着色保持不变。颜色和图文由预设叠加。Web 卡片可用 `<Card material="frosted">`，Compose 可用 `MuiCard(frosted = true)`，原有实色卡片默认值不变。没有可采样的窗口背景时只能显示本体、轮廓和着色。WebGL 不可用时降级为轮廓内模糊和半透明底色。
+Web 传 `body="frosted"`，Kotlin 传 `body = GlassBody.FROSTED`。引擎按 `--glass-frost-blur` 柔化背景（默认 3 CSS px / dp），`--glass-frost-alpha` 控制本体着色（14%）。三通道折射始终采样同一份柔化背景，边缘不混入原图。磨砂四边沿法线向内采样，折射带宽为半短边的 58%（`--glass-frost-band`），上限 18 CSS px / dp（`--glass-frost-limit`）。位移和色散向中心衰减至零。带宽设为 0 时仅关闭折射和色散，磨砂半径与本体着色保持不变。颜色和图文由预设叠加。Web 卡片可用 `<Card material="frosted">`，Compose 可用 `MuiCard(frosted = true)`，原有实色卡片默认值不变。没有可采样的窗口背景时只能显示本体、轮廓和着色。WebGL 不可用时降级为轮廓内模糊和半透明底色。
 
 Web 由 `SurfaceLens` 在可见时测量轮廓，复用共享渲染器。顶底栏通过 `bar.css` 同步两端的底色浓度和渐隐中点。方向遮罩直接用于采样层和高光层，避免父层遮罩截断背景采样。Web 可用 `--bar-glass-tint` 覆盖着色，原 `--bar-frost-tint` 仍生效，旧模糊半径变量不再参与渲染。
 

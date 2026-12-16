@@ -65,7 +65,7 @@ export const catalog = {
   "shadow-glass-xl": ["shadow","0 20px 15px var(--shadow-glass-ink)","0 0 15px var(--shadow-glass-ink)"],
   "glass-jade": ["glass","0","0"],
   "glass-gray": ["glass","0","0"],
-  "glass-frost-blur": ["glass","4px","4px"],
+  "glass-frost-blur": ["glass","3px","3px"],
   "glass-frost-panel": ["glass","0.52","0.52"],
   "glass-frost-alpha": ["glass","0.14","0.14"],
   "glass-frost-band": ["glass","0.58","0.58"],

@@ -30,7 +30,7 @@
   /* ── 本体：两通道都为 0 = 透明档；jade = 1 玉白；gray = 1 平灰 ──── */
   --glass-jade: 0; /* 玉白通道：0 不盖白 / 1 纯白不透明 */
   --glass-gray: 0; /* 平灰通道：0 不出灰 / 1 满灰（半透膜） */
-  --glass-frost-blur: 4px; /* 背景高斯模糊半径，按 CSS px / dp 换算 */
+  --glass-frost-blur: 3px; /* 背景高斯模糊半径，按 CSS px / dp 换算 */
   --glass-frost-panel: 0.52; /* 独立面板的主题底色 */
   --glass-frost-alpha: 0.14; /* 本体着色，预设的语义色单独合成 */
   --glass-frost-band: 0.58; /* 折射带占短边一半的比例 */
