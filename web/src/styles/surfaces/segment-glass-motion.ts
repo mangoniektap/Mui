@@ -102,9 +102,12 @@ export function useSegmentGlassMotion({
         pressMotion.release()
       }
     },
-    cancel() {
+    cancel(destination?: number) {
       pressMotion.cancel()
-      stopFollowing()
+      released.current = true
+      microStrain.current = 0
+      if (destination !== undefined && followFrame.current) target.current = destination
+      else stopFollowing()
     },
   }
 }

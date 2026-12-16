@@ -11,7 +11,7 @@
 }
 
 /* SVG 最后用位移图的 alpha 裁出透镜。叠加 CSS clip-path 会让 Edge 跳过图文组的折射。 */
-.segment-glass-live:has(> canvas) {
+.segment-glass-live:has(> canvas:not([hidden])) {
   transform: scale(var(--seg-stretch, 1), calc(1 / (var(--seg-stretch, 1) + 0.45 * max(0, var(--seg-stretch, 1) - 1))));
   scale: calc(var(--seg-rest-x) + (1 - var(--seg-rest-x)) * var(--glass-segment-press, 0))
          calc(var(--seg-rest-y) + (1 - var(--seg-rest-y)) * var(--glass-segment-press, 0));

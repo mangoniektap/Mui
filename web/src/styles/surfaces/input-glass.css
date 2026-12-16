@@ -62,6 +62,27 @@
   opacity: 0;
   transition: none;
 }
+/* Radix Presence 监听面板自身的 animationend，在收拢和淡出完成后卸载。 */
+@keyframes mui-select-dismiss {
+  0%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="select-content"] {
+    clip-path: inset(-16px round 8px);
+    transition: clip-path 235ms cubic-bezier(.25,.45,.22,1);
+  }
+  [data-slot="select-content"][data-measuring],
+  [data-slot="select-content"][data-state="closed"] {
+    clip-path: var(--select-collapsed, inset(50% 0 round 18px));
+  }
+  [data-slot="select-content"][data-state="closed"]:not([data-measuring]) {
+    --select-dismiss-duration: 185ms;
+    transition-duration: var(--select-dismiss-duration);
+    animation: mui-select-dismiss var(--select-dismiss-duration) ease-out both;
+    pointer-events: none;
+  }
+}
 [data-slot="select-content"], [data-slot="combobox-content"] {
   /* 裁剪动画和背景采样必须在同一层，避免 clip-path 隔断子层的背景。 */
   backdrop-filter: blur(6px) saturate(125%);

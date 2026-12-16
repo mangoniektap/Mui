@@ -400,6 +400,31 @@ function ToggleGroup({
     rootRef, glassRef, trackMin, trackMax, liveLens, refreshCoverage,
   })
 
+  // 捕获目标失效、切出应用或渲染上下文中断时，浏览器不一定再向按钮派发 pointerup。
+  const interrupt = React.useEffectEvent((event: Event) => {
+    const d = drag.current
+    if (!d) return
+    if (event instanceof PointerEvent) {
+      if (event.pointerId !== d.id) return
+      // 正常松手由组内的 handlePointerUp 提交。
+      if (event.type === "pointerup" && rootRef.current && event.composedPath().includes(rootRef.current)) return
+    }
+    if (event.type === "visibilitychange" && !document.hidden) return
+    cancelDrag()
+  })
+  React.useEffect(() => {
+    const root = rootRef.current
+    if (!segmented || !root) return
+    const controller = new AbortController()
+    const options = { signal: controller.signal }
+    window.addEventListener("blur", interrupt, options)
+    window.addEventListener("pointerup", interrupt, { ...options, capture: true })
+    window.addEventListener("pointercancel", interrupt, { ...options, capture: true })
+    document.addEventListener("visibilitychange", interrupt, options)
+    root.addEventListener("webglcontextlost", interrupt, { ...options, capture: true })
+    return () => controller.abort()
+  }, [segmented])
+
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (changing || !segmented || drag.current || !segs.length || e.button !== 0 || !e.isPrimary) return
     const el =
@@ -421,6 +446,7 @@ function ToggleGroup({
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
+    if (!(e.buttons & 1)) return cancelDrag()
     const dx = e.clientX - d.x0
     const dy = e.clientY - d.y0
     if (Math.abs(dx) > 3) d.moved = true
@@ -461,10 +487,14 @@ function ToggleGroup({
 
   function cancelPointer(e: React.PointerEvent<HTMLDivElement>) {
     if (drag.current?.id !== e.pointerId) return
+    cancelDrag()
+  }
+
+  function cancelDrag() {
     swallow.current = true
     drag.current = null
     setPending(null)
-    glassMotion.cancel()
+    glassMotion.cancel(segs[active]?.x)
   }
 
   function handleClickCapture(e: React.MouseEvent<HTMLDivElement>) {
@@ -558,8 +588,6 @@ function ToggleGroup({
         <SegmentGlass
           box={box}
           glassLeft={glassLeft}
-          trackMin={trackMin}
-          trackMax={trackMax}
           glassRef={glassRef}
           rootRef={rootRef}
           refreshCoverage={refreshCoverage}

@@ -455,6 +455,98 @@ function compileShader(gl: WebGLRenderingContext, type: number, src: string) {
   return sh;
 }
 
+// 静态透镜按需同步绘制，只有最终像素留在控件自己的画布上。
+// 同一文档的输入框、选择器等共用一份着色器和透明纹理，不占用实时透镜的上下文。
+type GlassRenderer = NonNullable<ReturnType<typeof createRenderer>>;
+const staticSurfaces = new WeakMap<Document, HTMLCanvasElement>();
+const sharedPrograms = new WeakMap<HTMLCanvasElement, GlassRenderer>();
+
+function renderSurface(canvas: HTMLCanvasElement, shared: boolean) {
+  if (!shared) return canvas;
+  const doc = canvas.ownerDocument;
+  const existing = staticSurfaces.get(doc);
+  if (existing) return existing;
+  const surface = doc.createElement("canvas");
+  surface.addEventListener("webglcontextlost", () => sharedPrograms.delete(surface));
+  staticSurfaces.set(doc, surface);
+  return surface;
+}
+
+function createRenderer(canvas: HTMLCanvasElement, usesPaintedBackdrop: boolean) {
+  // alpha：轮廓外要透明（玻璃贴在 DOM 上，画布只是玻璃那一层）
+  const gl = canvas.getContext("webgl", {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: false,
+  });
+  if (!gl || gl.isContextLost()) return null;
+  const vs = compileShader(gl, gl.VERTEX_SHADER, VERT);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);
+  if (!vs || !fs) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return null;
+  }
+  const prog = gl.createProgram();
+  if (!prog) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return null;
+  }
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.error("[GlassLens] link:", gl.getProgramInfoLog(prog));
+    gl.deleteProgram(prog);
+    return null;
+  }
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  // 一个覆盖全屏的大三角形
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 3, -1, -1, 3]),
+    gl.STATIC_DRAW
+  );
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const inkTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, inkTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (!usesPaintedBackdrop) {
+    const transparentPixel = new Uint8Array(4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, transparentPixel);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, transparentPixel);
+  }
+  const u: Record<string, WebGLUniformLocation | null> = {};
+  for (const n of [
+    "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
+    "uBendBand", "uArcSpread", "uInkSpectrum", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
+    "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
+    "uGray", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
+    "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
+    "uDpr", "uFill", "uAlpha", "uClear",
+    "uBrowserBackdrop", "uStableBackdrop", "uLiveBackdrop", "uDisplacementChannel", "uDisplacementScale", "uDisplacementEdgeJoin",
+  ]) {
+    u[n] = gl.getUniformLocation(prog, n);
+  }
+  return { gl, prog, buf, tex, inkTex, u, surface: canvas };
+}
+
 /** 一块玻璃的几何（全部 CSS 像素，中心相对画布左上角） */
 export type LensShape = {
   cx: number;
@@ -730,12 +822,8 @@ function RenderGlassLens({
   /** 按压进度：pressed 时引擎自己跑那条共用动画；给了 lens 就用调用方那份 */
   const press = useGlassPress(pressed);
   const lens = lensProp ?? press;
-  const glRef = useRef<{
-    gl: WebGLRenderingContext;
-    prog: WebGLProgram;
-    tex: WebGLTexture;
-    inkTex: WebGLTexture;
-    u: Record<string, WebGLUniformLocation | null>;
+  const shared = browserBackdrop && !live && !usesPaintedBackdrop && !usesInk;
+  const glRef = useRef<GlassRenderer & {
     w: number;
     h: number;
     dpr: number;
@@ -781,83 +869,36 @@ function RenderGlassLens({
     strain: 0, // 一阶跟随 target 的应变 ε ≥ 0（运动强度，方向无关），无过冲
   });
 
+  // 上下文恢复事件只会发给原画布。降级期间保留画布，恢复后重建全部 GPU 资源。
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // alpha：轮廓外要透明（玻璃贴在 DOM 上，画布只是玻璃那一层）
-    const gl = canvas.getContext("webgl", {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: false,
-    });
-    if (!gl) {
+    const surface = renderSurface(canvas, shared);
+    const lost = (event: Event) => {
+      event.preventDefault();
+      latest.current.onOutlineChange?.(null);
+      setNoWebgl(true);
+    };
+    const restored = () => setNoWebgl(false);
+    surface.addEventListener("webglcontextlost", lost);
+    surface.addEventListener("webglcontextrestored", restored);
+    return () => {
+      surface.removeEventListener("webglcontextlost", lost);
+      surface.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [shared]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || noWebgl) return;
+    const surface = renderSurface(canvas, shared);
+    const renderer = sharedPrograms.get(surface) ?? createRenderer(surface, usesPaintedBackdrop);
+    if (!renderer) {
       setNoWebgl(true);
       return;
     }
-    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG);
-    if (!vs || !fs) {
-      setNoWebgl(true);
-      return;
-    }
-    const prog = gl.createProgram();
-    if (!prog) {
-      setNoWebgl(true);
-      return;
-    }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error("[GlassLens] link:", gl.getProgramInfoLog(prog));
-      gl.deleteProgram(prog);
-      setNoWebgl(true);
-      return;
-    }
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    // 一个覆盖全屏的大三角形
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 3, -1, -1, 3]),
-      gl.STATIC_DRAW
-    );
-    const aPos = gl.getAttribLocation(prog, "aPos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const inkTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, inkTex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    if (!usesPaintedBackdrop) {
-      const transparentPixel = new Uint8Array(4);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, transparentPixel);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, transparentPixel);
-    }
-    const u: Record<string, WebGLUniformLocation | null> = {};
-    for (const n of [
-      "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
-      "uBendBand", "uArcSpread", "uInkSpectrum", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
-      "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
-      "uGray", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
-      "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
-      "uDpr", "uFill", "uAlpha", "uClear",
-      "uBrowserBackdrop", "uStableBackdrop", "uLiveBackdrop", "uDisplacementChannel", "uDisplacementScale", "uDisplacementEdgeJoin",
-    ]) {
-      u[n] = gl.getUniformLocation(prog, n);
-    }
-    glRef.current = { gl, prog, tex, inkTex, u, w: 0, h: 0, dpr: 1 };
+    if (shared) sharedPrograms.set(surface, renderer);
+    glRef.current = { ...renderer, w: 0, h: 0, dpr: 1 };
 
     const resize = () => {
       const g = glRef.current;
@@ -887,26 +928,24 @@ function RenderGlassLens({
       draw();
     };
     const ro = new ResizeObserver(resize);
-    const lost = () => {
-      latest.current.onOutlineChange?.(null);
-      setNoWebgl(true);
-    };
-    canvas.addEventListener("webglcontextlost", lost);
     ro.observe(canvas);
     resize();
     return () => {
-      canvas.removeEventListener("webglcontextlost", lost);
       ro.disconnect();
       glRef.current = null;
       texRef.current = null;
       inertia.current.ready = false;
       dirty.current = true;
+      if (shared) return;
+      const { gl, buf, tex, inkTex, prog } = renderer;
       gl.deleteBuffer(buf);
       gl.deleteTexture(tex);
       gl.deleteTexture(inkTex);
       gl.deleteProgram(prog);
+      // 临时控件卸载即归还上下文，避免等待 GC 时挤掉仍在使用的透镜。
+      if (!canvas.isConnected && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [usesPaintedBackdrop, usesInk, noWebgl]);
+  }, [usesPaintedBackdrop, usesInk, shared, noWebgl]);
 
   // live 由下方 rAF 统一重绘，避免提交 React 更新时重复上传同一帧纹理。
   useEffect(() => {
@@ -915,13 +954,13 @@ function RenderGlassLens({
 
   // live：常驻 rAF，每帧重画背面再重绘（球在动、背面在跟着变）
   useEffect(() => {
-    if (!live) return;
+    if (!live || noWebgl) return;
     let raf = requestAnimationFrame(function loop() {
       draw();
       raf = requestAnimationFrame(loop);
     });
     return () => cancelAnimationFrame(raf);
-  }, [live]);
+  }, [live, noWebgl]);
 
   // 主题切换（<html> 的 class 变）→ 背面颜色可能变，纹理先标脏再重绘
   useEffect(() => {
@@ -938,8 +977,11 @@ function RenderGlassLens({
 
   function draw() {
     const g = glRef.current;
-    if (!g || g.w === 0) return;
-    const { gl, prog, tex, inkTex, u, w, h, dpr } = g;
+    if (!g || g.w === 0 || g.gl.isContextLost()) return;
+    const { gl, prog, tex, inkTex, u, w, h, dpr, surface } = g;
+    // 共享画布只扩容，WebGL 的 viewport 固定在左下角，复制时换算到左上角。
+    if (surface.width < w) surface.width = w;
+    if (surface.height < h) surface.height = h;
     // 令牌在 canvas 元素上读：调用方在哪一层改令牌，引擎都跟着变
     const cs = getComputedStyle(canvasRef.current ?? document.documentElement);
     /** 读数字令牌（"0.45" / "3px" 都取到数值部分）；不给兜底就是 0，令牌才是唯一来源 */
@@ -1201,7 +1243,7 @@ function RenderGlassLens({
             gl.drawArrays(gl.TRIANGLES, 0, 3);
             const ctx = target.getContext("2d");
             ctx?.clearRect(0, 0, mapWidth, mapHeight);
-            ctx?.drawImage(canvas, 0, h - mapHeight, mapWidth, mapHeight, 0, 0, mapWidth, mapHeight);
+            ctx?.drawImage(surface, 0, surface.height - mapHeight, mapWidth, mapHeight, 0, 0, mapWidth, mapHeight);
           },
         }, backdrop ? 1 : 1 - Math.max(jade, gray));
       }
@@ -1233,6 +1275,12 @@ function RenderGlassLens({
     gl.viewport(0, 0, w, h);
     gl.uniform1i(u.uDisplacementChannel, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (canvas && canvas !== surface) {
+      const output = canvas.getContext("2d");
+      if (!output) return;
+      output.globalCompositeOperation = "copy";
+      output.drawImage(surface, 0, surface.height - h, w, h, 0, 0, w, h);
+    }
   }
 
   const shadowFilter =
@@ -1241,46 +1289,38 @@ function RenderGlassLens({
   const bodyClass =
     body === "jade" ? "glass-jade" : body === "gray" ? "glass-gray" : undefined;
 
-  // 没有 WebGL：只留一层极淡的前景色把形状标出来，不冒充折射
-  if (noWebgl) {
-    return (
-      <div className={cn("relative", bodyClass, className)} style={materialStyle}>
-        {fallback ??
-          shapes.map((s, i) => (
-            <div
-              key={i}
-              className={cn(
-                "absolute",
-                body === "jade"
-                  ? "bg-white"
-                  : body === "gray"
-                    ? "bg-muted"
-                    : "bg-foreground/6"
-              )}
-              style={{
-                left: s.cx - s.hw,
-                top: s.cy - s.hh,
-                width: s.hw * 2,
-                height: s.hh * 2,
-                borderRadius: s.radius,
-                filter: shadowFilter,
-              }}
-            />
-          ))}
-      </div>
-    );
-  }
-
   return (
     <div className={cn("relative", bodyClass, className)} style={materialStyle}>
-      {/* 影子交给 CSS 的 drop-shadow：它跟着画布的 alpha 走，
-          所以玻璃是什么形状（圆角 / 胶囊 / 圆 / 几块叠着）影子就是什么形状 */}
       {page.layer}
       <canvas
+        key={shared ? "snapshot" : "live"}
         ref={canvasRef}
+        hidden={noWebgl}
         className="absolute inset-0 h-full w-full"
         style={{ filter: shadowFilter }}
       />
+      {noWebgl && (fallback ??
+        shapes.map((s, i) => (
+          <div
+            key={i}
+            className={cn(
+              "absolute",
+              body === "jade"
+                ? "bg-white"
+                : body === "gray"
+                  ? "bg-muted"
+                  : "bg-foreground/6"
+            )}
+            style={{
+              left: s.cx - s.hw,
+              top: s.cy - s.hh,
+              width: s.hw * 2,
+              height: s.hh * 2,
+              borderRadius: s.radius,
+              filter: shadowFilter,
+            }}
+          />
+        )))}
     </div>
   );
 }
