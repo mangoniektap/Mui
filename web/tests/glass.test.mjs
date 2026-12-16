@@ -57,12 +57,12 @@ test("lift-off keeps the lens open during the crossing and delays the return squ
   }
 })
 
-test("frosted softens only its backdrop and preserves a sharp refracting bevel", () => {
+test("frost blur and tint are independent of refraction", () => {
   for (const body of ["jade", "gray", "transparent"]) {
-    assert.deepEqual(frostOptics(body, 4, .14, .78), { blur: 0, alpha: 0, edge: 0 })
+    assert.deepEqual(frostOptics(body, 4, .14), { blur: 0, alpha: 0 })
   }
-  assert.deepEqual(frostOptics("frosted", 4, .14, .78), { blur: 4, alpha: .14, edge: .78 })
-  assert.deepEqual(frostOptics("frosted", -2, 2, -1), { blur: 0, alpha: 1, edge: 0 })
+  assert.deepEqual(frostOptics("frosted", 4, .14), { blur: 4, alpha: .14 })
+  assert.deepEqual(frostOptics("frosted", -2, 2), { blur: 0, alpha: 1 })
   assert.deepEqual(grayBlend(1, .5), { alpha: .5, tint: 1 })
 })
 

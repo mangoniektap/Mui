@@ -98,7 +98,7 @@ private class BarFrost(
         val hw = band.width / (2f * density)
         val hh = band.height / (2f * density)
         configureLens(shader, band.width, band.height, density, listOf(LensShape(hw,hh,hw,hh,0f)),
-            palette, GlassBody.FROSTED, band.height)
+            palette, GlassBody.FROSTED)
         lens.renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "uTex").asComposeRenderEffect()
         masked.compositingStrategy = CompositingStrategy.Offscreen
     }
@@ -110,14 +110,8 @@ private class BarFrost(
             drawRect(background)
             translate(offset.x, offset.y - sampleTop) { drawLayer(source) }
         }
-        lens.record(IntSize(band.width, band.height * 2)) {
-            clipRect(bottom = band.height.toFloat()) {
-                drawRect(background)
-                translate(offset.x, offset.y) { drawLayer(source) }
-            }
-            clipRect(top = band.height.toFloat()) {
-                translate(top = band.height + sampleTop) { drawLayer(blurred) }
-            }
+        lens.record(band) {
+            clipRect { translate(top = sampleTop) { drawLayer(blurred) } }
         }
         masked.record(band) {
             clipRect {

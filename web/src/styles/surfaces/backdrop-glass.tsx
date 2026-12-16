@@ -195,25 +195,18 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
             <filter key={buffer} ref={(element) => { filters.current[buffer] = element; }}
               id={`${filterId}-${buffer}`} x={0} y={0} filterUnits="userSpaceOnUse"
               primitiveUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+              {/* 三个折射通道只读取均匀磨砂后的背景，不在斜面重新混入原图。 */}
+              {frosted && <feGaussianBlur in="SourceGraphic" stdDeviation={0} edgeMode="duplicate" result="frost" />}
               {channels.map((channel, index) => (
                 <Fragment key={channel}>
                   <feImage x={0} y={0} preserveAspectRatio="none" result={"map-" + channel} />
-                  <feDisplacementMap in="SourceGraphic" in2={"map-" + channel} result={"warp-" + channel}
+                  <feDisplacementMap in={frosted ? "frost" : "SourceGraphic"} in2={"map-" + channel} result={"warp-" + channel}
                     xChannelSelector="R" yChannelSelector="G" />
                   <feColorMatrix in={"warp-" + channel} values={matrices[index]} result={channel} />
                 </Fragment>
               ))}
               <feBlend in="r" in2="g" mode="screen" result="rg" />
               <feBlend in="rg" in2="b" mode="screen" result="rgb" />
-              {frosted && (
-                <>
-                  {/* 位移图 R 的蓝通道只在斜面保留清晰采样，文字始终在滤镜外。 */}
-                  <feGaussianBlur in="rgb" stdDeviation={0} edgeMode="duplicate" result="frost" />
-                  <feColorMatrix in="map-r" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0" result="bevel" />
-                  <feComposite in="rgb" in2="bevel" operator="in" result="sharp" />
-                  <feComposite in="sharp" in2="frost" operator="over" result="frosted" />
-                </>
-              )}
               {diffuseEdges && !frosted && (
                 <>
                   <feColorMatrix in="map-g" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0" result="edge-opacity" />
@@ -231,7 +224,7 @@ export function useBackdropGlass<Geometry>(enabled: boolean, diffuseEdges: boole
                   <feComposite in="diffused" in2="rim-light" operator="arithmetic" k1={0.22} k2={1} result="reflected" />
                 </>
               )}
-              <feComposite in={frosted ? "frosted" : diffuseEdges ? "reflected" : "rgb"} in2="map-r" operator="in" />
+              <feComposite in={diffuseEdges && !frosted ? "reflected" : "rgb"} in2="map-r" operator="in" />
             </filter>
           ))}
         </defs>

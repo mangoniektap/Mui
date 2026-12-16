@@ -319,9 +319,8 @@ internal fun GlassLens(
                 val glassShadow = shadowSpec?.color?.let { color ->
                     if (restBody == GlassBody.GRAY) color.copy(alpha = color.alpha * pressProgress) else color
                 } ?: Color.Transparent
-                val softY = if (soft == null) 0 else if (ink == null) height else height * 2
                 soft?.renderEffect = frostEffect(frostBlur.toPx())
-                configureLens(shader, width, height, dpr, shapes, glassPalette, body, softY,
+                configureLens(shader, width, height, dpr, shapes, glassPalette, body,
                     pressSwell, optics, lensBand, lensCompress, lensDecay, jadeOpacity, jadeColor, grayOpacity,
                     inertia.axis == 0, if (motion > 0) inertia.strain else 0f, fillOutside, ink != null,
                     shadowSpec, glassShadow)
@@ -341,16 +340,11 @@ internal fun GlassLens(
                         backdrop()
                     }
                     soft?.record(this, layoutDirection, IntSize(width, height)) { paintSource() }
-                    val rows = (if (ink == null) 1 else 2) + (if (soft == null) 0 else 1)
+                    val rows = if (ink == null) 1 else 2
                     input.record(this, layoutDirection, IntSize(width, height * rows)) {
                         clipRect(right = viewport.width, bottom = viewport.height) {
                             drawContext.size = viewport
-                            paintSource()
-                        }
-                        if (soft != null) {
-                            translate(top = softY.toFloat()) {
-                                clipRect(right = viewport.width, bottom = viewport.height) { drawLayer(soft) }
-                            }
+                            if (soft != null) drawLayer(soft) else paintSource()
                         }
                         if (ink != null) {
                             translate(top = viewport.height) {
@@ -372,7 +366,7 @@ internal fun frostEffect(radius: Float) = if (radius > 0f) BlurEffect(radius, ra
 /** 组件透镜与滚动视口边缘共用同一套着色器参数。 */
 internal fun configureLens(
     shader: RuntimeShader, width: Int, height: Int, dpr: Float, shapes: List<LensShape>,
-    glassPalette: GlassPalette, body: GlassBody, softY: Int,
+    glassPalette: GlassPalette, body: GlassBody,
     pressSwell: Float = 0f, optics: GlassOptics? = null,
     lensBand: Float? = null, lensCompress: Float? = null, lensDecay: Float? = null,
     jadeOpacity: Float = 0f, jadeColor: Color = Color.White, grayOpacity: Float = 0f,
@@ -381,8 +375,9 @@ internal fun configureLens(
     glassShadow: Color = Color.Transparent,
 ) {
     val frost = body == GlassBody.FROSTED
-    shader.setFloatUniform("uFrost", if (frost) GlassTokens.frostAlpha.coerceIn(0f, 1f) else 0f,
-        if (frost) GlassTokens.frostEdge.coerceIn(0f, 1f) else 0f, softY.toFloat())
+    shader.setFloatUniform("uFrostBand", if (frost) GlassTokens.frostBand.coerceIn(0f, 1f) else -1f,
+        GlassTokens.frostLimitDp.coerceAtLeast(0f) * dpr)
+    shader.setFloatUniform("uFrostAlpha", if (frost) GlassTokens.frostAlpha.coerceIn(0f, 1f) else 0f)
     val centers = FloatArray(GLASS_SHAPE_MAX * 2) { -1e4f }
     val halves = FloatArray(GLASS_SHAPE_MAX * 2)
     val radii = FloatArray(GLASS_SHAPE_MAX)

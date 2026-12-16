@@ -33,7 +33,8 @@
   --glass-frost-blur: 4px; /* 背景高斯模糊半径，按 CSS px / dp 换算 */
   --glass-frost-panel: 0.52; /* 独立面板的主题底色 */
   --glass-frost-alpha: 0.14; /* 本体着色，预设的语义色单独合成 */
-  --glass-frost-edge: 0.78; /* 斜面保留的清晰折射比例 */
+  --glass-frost-band: 0.58; /* 折射带占短边一半的比例 */
+  --glass-frost-limit: 18px; /* 大面板的折射带宽度上限 */
   --glass-body-duration: 200ms; /* 换档动画时长：本体档位与球的位移共用 */
   --glass-body-color: oklch(0.55 0 0); /* 透明档灰本体的颜色（浓度由厚度曲线给，这里只管色相/明度） */
   --glass-body-shade: 0.24; /* 透明档最厚处的浓度 0..1：0 = 完全透明，越大玻璃越"实" */

@@ -89,7 +89,8 @@ uniform vec3 uJadeColor;
 uniform float uBody; // 玉白权重 0..1（本体档位 0→1 段）
 uniform float uGray; // 平灰权重 0..1（本体档位 1→2 段）：满灰时把全部光学关掉
 uniform float uGrayTint;
-uniform vec2 uFrost; // 磨砂着色、斜面清晰度
+uniform vec2 uFrostBand; // 半短边比例、物理像素上限
+uniform float uFrostAlpha;
 uniform vec3 uGrayColor; // --glass-gray-color 平灰档的灰（亮/暗两套对基线等距）
 uniform float uGrayEdgeFade; // --glass-gray-edge-fade 平灰从轮廓向中心的衰减量
 uniform vec3 uBodyColor; // --glass-body-color 灰本体的颜色
@@ -171,7 +172,12 @@ void main() {
     float bevel = mn * uBendBand; // 斜面宽度
     vec2 n = sdfNormal(vv, vec2(bw, bh), br); // 轮廓外法线
 
-    float sharpEdge = uFrost.y * (1.0 - smoothstep(0.0, max(bevel, 0.001), depth));
+    // 磨砂沿四边向内采样，带宽只影响位移和色散。负值表示其他材质。
+    float frostWidth = min(mn * max(0.0, uFrostBand.x), uFrostBand.y);
+    float frostT = frostWidth > 0.0 ? clamp(1.0 - depth / frostWidth, 0.0, 1.0) : 0.0;
+    float frostRamp = smoothstep(0.0, 0.82, frostT);
+    float frostShift = frostWidth * min(0.49, 0.3 + 0.4 * uBend) * frostT * frostT;
+    float frostSpread = 0.28 * uChroma * frostRamp;
     vec2 inkOffset = vec2(0.0);
     vec2 inkSpread = vec2(0.0);
     if (liveOptics || uHasInk > 1.5) {
@@ -190,7 +196,9 @@ void main() {
       vec2 railOffset = vec2(0.0, v.y * (1.0 / max(1.0 - railCompression, 0.25) - 1.0));
       vec2 rayOffset = railOffset - screenNormal * (bendDistance + wavelength * spread);
       float diffusion = 0.55 * pow(profile, 0.75) * mix(0.30, 1.0, side);
-      if (uArcSpread > 0.0) {
+      if (uFrostBand.x >= 0.0) {
+        rayOffset = -screenNormal * (frostShift + wavelength * frostSpread);
+      } else if (uArcSpread > 0.0) {
         // 对圆弧斜率做积分，采样半径从内到外单调递增，避免笔画折返重叠。
         float band = mn * uArcSpread;
         float t = clamp(1.0 - depth / band, 0.0, 1.0);
@@ -214,7 +222,7 @@ void main() {
       } else {
         vec2 encoded = clamp(vec2(0.5) + rayOffset / uDisplacementScale, 0.0, 1.0);
         // The blue displacement map has a spare channel for local reflected light.
-        float mask = uDisplacementChannel == 1 ? sharpEdge : diffusion;
+        float mask = diffusion;
         if (uDisplacementChannel == 3) {
           float lip = clamp(0.065 * mn / uDpr, 1.25, 2.25);
           float glint = 1.0 - smoothstep(0.0, 1.05, abs(depth / uDpr - lip));
@@ -271,6 +279,11 @@ void main() {
     tapR -= n * max(max(sdRoundRect(tapR, hv, br), 0.0) - overQ, 0.0) * w;
     tapB -= n * max(max(sdRoundRect(tapB, hv, br), 0.0) - overQ, 0.0) * w;
 
+    if (uFrostBand.x >= 0.0) {
+      q = v - n * frostShift;
+      tapR = q + n * frostSpread;
+      tapB = q - n * frostSpread;
+    }
     vec4 trackR = texture2D(uTex, (uCenter[i] + tapR) / uRes);
     vec4 trackG = texture2D(uTex, (uCenter[i] + q) / uRes);
     vec4 trackB = texture2D(uTex, (uCenter[i] + tapB) / uRes);
@@ -286,7 +299,7 @@ void main() {
         offset *= smoothstep(0.0, uDisplacementEdgeJoin, depth);
       }
       vec2 encoded = clamp(vec2(0.5) + offset, 0.0, 1.0);
-      gl_FragColor = vec4(encoded * cov, sharpEdge * cov, cov);
+      gl_FragColor = vec4(encoded * cov, 0.0, cov);
       return;
     }
 
@@ -368,7 +381,7 @@ void main() {
     thick *= 1.0 - uBodyFadeX * sideIn * abs(n.x);
     // 中央透光，厚度着色集中在弧面，避免整块出现横向灰带。
     float bevelWeight = 1.0 - smoothstep(0.0, max(bevel, 0.001), depth);
-    float tint = mix(uFrost.x, 1.0, uBodyShade * thick * (0.16 + 0.84 * bevelWeight)) * opt;
+    float tint = mix(uFrostAlpha, 1.0, uBodyShade * thick * (0.16 + 0.84 * bevelWeight)) * opt;
     sc = mix(sc, uBodyColor, tint);
     opacity = mix(opacity, vec3(1.0), tint);
 
@@ -539,7 +552,7 @@ function createRenderer(canvas: HTMLCanvasElement, usesPaintedBackdrop: boolean)
     "uTex", "uInk", "uHasInk", "uRes", "uCenter", "uHalf", "uRadius", "uBulge", "uInverseStretch",
     "uBendBand", "uArcSpread", "uInkSpectrum", "uBend", "uCompress", "uChroma", "uSpan", "uDecay",
     "uBody", "uJadeColor", "uBodyColor", "uBodyShade", "uBodyPeak", "uBodyFadeX",
-    "uGray", "uFrost", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
+    "uGray", "uFrostBand", "uFrostAlpha", "uGrayTint", "uGrayColor", "uGrayEdgeFade",
     "uRimLight", "uRimDark", "uRimTop", "uRimBottom", "uRimSide", "uRimWidth",
     "uDpr", "uFill", "uAlpha", "uClear",
     "uBrowserBackdrop", "uStableBackdrop", "uLiveBackdrop", "uDisplacementChannel", "uDisplacementScale", "uDisplacementEdgeJoin",
@@ -1003,7 +1016,7 @@ function RenderGlassLens({
       const v = parseFloat(cs.getPropertyValue(name));
       return Number.isFinite(v) ? v : fb;
     };
-    const frost = frostOptics(latest.current.body, num("--glass-frost-blur"), num("--glass-frost-alpha"), num("--glass-frost-edge"));
+    const frost = frostOptics(latest.current.body, num("--glass-frost-blur"), num("--glass-frost-alpha"));
     /** 读颜色令牌：任意 CSS 颜色 → sRGB 0..1，读不到就用兜底色 */
     const color = (name: string, fb: string) =>
       parseColor(cs.getPropertyValue(name)) ?? parseColor(fb) ?? [0, 0, 0];
@@ -1211,7 +1224,10 @@ function RenderGlassLens({
       gl.uniform3fv(u.uJadeColor, cs.getPropertyValue("--glass-jade-color").trim() === "currentColor"
         ? color("color", "white") : color("--glass-jade-color", "white"));
     }
-    gl.uniform2f(u.uFrost, frost.alpha, frost.edge);
+    const frostBand = latest.current.body === "frosted" ? Math.min(1, Math.max(0, num("--glass-frost-band"))) : -1;
+    const frostLimit = Math.max(0, num("--glass-frost-limit"));
+    gl.uniform2f(u.uFrostBand, frostBand, frostLimit * dpr);
+    gl.uniform1f(u.uFrostAlpha, frost.alpha);
     gl.uniform1f(u.uGray, gray);
     gl.uniform3fv(u.uGrayColor, color("--glass-gray-color", "oklch(0.82 0 0)"));
     gl.uniform1f(u.uGrayEdgeFade, Math.min(1, Math.max(0, num("--glass-gray-edge-fade"))));
@@ -1245,7 +1261,10 @@ function RenderGlassLens({
       } else {
         const width = Math.round(w / dpr);
         const height = Math.round(h / dpr);
-        const scale = liveBackdrop && arcSpread > 0
+        // 位移图只有 8 位，按最大实际偏移编码，避免宽面板的中心出现整像素跳动。
+        const scale = frostBand >= 0 && liveBackdrop && !latest.current.ink
+          ? frostLimit + Math.abs(chroma) + 2
+          : liveBackdrop && arcSpread > 0
           ? Math.min(width, height) * Math.max(arcSpread, 0.5) + Math.abs(chroma) + 2
           : Math.max(width, height) * (
               Math.abs(1 / Math.max(1 - compress, 0.25) - 1) + Math.abs(bend) + (stableBackdrop ? 0 : strain)
@@ -1254,7 +1273,7 @@ function RenderGlassLens({
         const paintedPosition = backdrop && bounds ? [bounds.x, bounds.y] : [];
         const animatedGeometry = stableBackdrop ? [] : [...bul, ...inverseStretch];
         const bakedStrength = backdrop ? [jade, gray] : [];
-        const key = [width, height, dpr, frost.blur, frost.edge, Number(backdrop !== undefined), Number(stableBackdrop),
+        const key = [width, height, dpr, frost.blur, frostBand, frostLimit, Number(backdrop !== undefined), Number(stableBackdrop),
           bendBand, arcSpread, bend, compress, chroma, span, decay, ...paintedPosition, ...cen, ...hal, ...rad, ...animatedGeometry, backdropMode, ...bakedStrength]
           .map((value) => Math.round(value * 100)).join(",");
         page.publish({
@@ -1263,7 +1282,7 @@ function RenderGlassLens({
           onPresented: liveBackdrop ? draw : undefined,
           draw(target, channel) {
             // 弧面上的细笔画按设备像素采样，避免高分屏把色散拉成锯齿。
-            const fullResolution = liveBackdrop && arcSpread > 0 && dpr > 1;
+            const fullResolution = liveBackdrop && (arcSpread > 0 || frostBand >= 0) && dpr > 1;
             const mapWidth = fullResolution ? w : width;
             const mapHeight = fullResolution ? h : height;
             if (target.width !== mapWidth) target.width = mapWidth;

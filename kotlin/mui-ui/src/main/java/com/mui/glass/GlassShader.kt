@@ -72,7 +72,8 @@ object GlassShaderSource {
     val agsl: String = """
 uniform shader uTex;
 uniform float uHasInk;
-uniform float3 uFrost; // 着色、斜面清晰度、柔化图层的纵向起点
+uniform float2 uFrostBand;
+uniform float uFrostAlpha;
 uniform float2 uRes;
 
 uniform float2 uCenter[3];
@@ -215,7 +216,16 @@ half4 main(float2 p) {
             float overQ = max(sdRoundRect(q, hv, br), 0.0);
             tapR -= n * max(max(sdRoundRect(tapR, hv, br), 0.0) - overQ, 0.0) * w;
             tapB -= n * max(max(sdRoundRect(tapB, hv, br), 0.0) - overQ, 0.0) * w;
-            if (uArcSpread > 0.0) {
+            float frostWidth = min(mn * max(0.0, uFrostBand.x), uFrostBand.y);
+            float frostT = frostWidth > 0.0 ? clamp(1.0 - depth / frostWidth, 0.0, 1.0) : 0.0;
+            float frostRamp = smoothstep(0.0, 0.82, frostT);
+            if (uFrostBand.x >= 0.0) {
+                float frostShift = frostWidth * min(0.49, 0.3 + 0.4 * uBend) * frostT * frostT;
+                float frostSpread = 0.28 * uChroma * frostRamp;
+                q = v - n * frostShift / motionScale;
+                tapR = q + n * frostSpread / motionScale;
+                tapB = q - n * frostSpread / motionScale;
+            } else if (uArcSpread > 0.0) {
                 // 与 Web 一致，沿胶囊弧面单调回采，笔画不会在边缘折返。
                 float side = smoothstep(0.05, 0.85, abs(n.x));
                 float profile = clamp(1.0 - depth / (bevel * mix(0.55, 1.15, side)), 0.0, 1.0);
@@ -243,12 +253,6 @@ half4 main(float2 p) {
             float3 dispersed = float3(trackR.r, trackG.g, trackB.b);
             float3 sc = mix(trackG.rgb, dispersed, sharedCoverage);
             float3 opacity = float3(trackG.a);
-            if (uFrost.z > 0.0) {
-                float sharp = uFrost.y * (1.0 - smoothstep(0.0, bevel, depth));
-                half4 soft = sampleLayer(uCenter[i] + q, uFrost.z);
-                sc = mix(soft.rgb, sc, sharp);
-                opacity = mix(float3(soft.a), opacity, sharp);
-            }
             // 内容层只走凸透镜位移，不除 mc：文字 / 图标折射但不缩小。
             // 色散两层都要做：彩边主要来自文字这种高对比边缘，只给背景层分通道会看不见
             if (uHasInk > 0.5) {
@@ -295,7 +299,7 @@ half4 main(float2 p) {
             thick = thick * (1.0 - uBodyFadeX * sideIn * abs(n.x));
             // 中央透光，厚度着色集中在弧面，避免整块出现横向灰带。
             float bevelWeight = 1.0 - smoothstep(0.0, max(bevel, 0.001), depth);
-            float tint = mix(uFrost.x, 1.0, uBodyShade * thick * (0.16 + 0.84 * bevelWeight)) * opt;
+            float tint = mix(uFrostAlpha, 1.0, uBodyShade * thick * (0.16 + 0.84 * bevelWeight)) * opt;
             sc = mix(sc, uBodyColor.rgb, tint);
             opacity = mix(opacity, float3(1.0), tint);
 
