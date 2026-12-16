@@ -49,9 +49,9 @@ git add .gitmodules libs/mui scripts/sync-mui.sh .gitattributes
 
 1. 用 `git -C libs/mui rev-parse HEAD` 读取本地提交 SHA。
 2. 用 `git fetch` 更新 `origin/main`，Git 按需下载本地缺失的对象。
-3. 比对两个 SHA。相同时可以直接调试 `libs/mui` 里的本地改动。有新版本时，子模块干净且可快进才会自动更新。
+3. Android、Web 和桌面壳始终使用已核验的 `origin/main`。即使 SHA 相同，也会强制覆盖子模块内已暂存和未暂存的修改，清理未被忽略的未跟踪文件和目录。提交分叉时直接切换至远端提交，不做备份。请仅在独立 Mui 仓库开发组件。
 
-脚本输出实际使用的 SHA。有新版本且子模块有本地改动或提交分叉时，停止并提示处理冲突。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
+脚本输出实际使用的 SHA。验证新版本后，可执行 `git add libs/mui` 并提交来记录该版本。
 
 ### GitHub 连接失败时的处理
 
@@ -73,7 +73,7 @@ git -c http.curloptResolve=github.com:443:20.205.243.166 -c "alias.mui-sync=!sh 
 
 `-c` 仅为这次手动同步指定 GitHub 地址，保留 HTTPS 证书校验。若该地址也不可用，恢复网络后可去掉 `-c http.curloptResolve=github.com:443:20.205.243.166` 再手动执行。同步成功后，10 分钟内重新启动原构建，例如 `npm run tauri build` 或 `.\gradlew.bat :app:assembleDebug`。脚本在 Git 元数据目录中记录本次核验的 SHA，仅供同一项目、同一平台的下一次启动使用。超时、版本变化或已使用后，恢复常规联网检查。
 
-验收时核对正常入口与配置缓存下的行为。对照 `git -C libs/mui rev-parse HEAD` 与远端 `main`，模拟断网并检查退出码和命令，手动同步后重新构建，再确认后续构建恢复联网。不得自动暂存、提交或覆盖本地修改。
+验收时核对正常入口与配置缓存下的行为。对照 `git -C libs/mui rev-parse HEAD` 与远端 `main`，模拟断网并检查退出码和命令，手动同步后重新构建，再确认后续构建恢复联网。检查各平台同步后子模块干净且与远端版本一致。不得改动主项目的暂存区或自动提交。
 
 ### Android 接入
 

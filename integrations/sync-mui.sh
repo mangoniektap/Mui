@@ -75,6 +75,8 @@ if [ ! -e "$muiPath/.git" ]; then
   fi
 fi
 
+[ -e "$muiPath/.git" ] && [ -z "$(git -C "$muiPath" rev-parse --show-prefix)" ] ||
+  fail "Invalid submodule at $muiPath."
 muiCommit=$(git -C "$muiPath" rev-parse HEAD)
 # 手动成功后只允许下一次启动复用相同的已核验版本，过期或切换版本后恢复正常检查。
 if [ -f "$preparedPath" ]; then
@@ -91,22 +93,17 @@ if ! "$verified"; then
   git -C "$muiPath" -c credential.interactive=never \
     -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 fetch --quiet --no-tags origin \
     '+refs/heads/main:refs/remotes/origin/main' >&2 || syncFailed
-  remoteCommit=$(git -C "$muiPath" rev-parse refs/remotes/origin/main)
-  if [ "$muiCommit" != "$remoteCommit" ]; then
-    localChanges=$(git -C "$muiPath" status --porcelain --untracked-files=normal)
-    [ -z "$localChanges" ] ||
-      fail "$muiPath has uncommitted changes at $muiCommit. Commit or stash them in the submodule before updating to origin/main ($remoteCommit)."
-    git -C "$muiPath" merge-base --is-ancestor "$muiCommit" "$remoteCommit" ||
-      fail "Cannot fast-forward $muiCommit to origin/main ($remoteCommit). Sync the local commits first."
-    git -C "$muiPath" checkout --quiet --detach "$remoteCommit" >&2 ||
-      fail "Cannot update $muiPath to $remoteCommit. Resolve the conflicts reported by Git before building."
-    printf '[Mui] Updated %s -> %s.\n' "$muiCommit" "$remoteCommit" >&2
-    muiCommit=$remoteCommit
-  fi
 fi
-
-if [ -n "$(git -C "$muiPath" status --porcelain --untracked-files=normal)" ]; then
-  printf '[Mui] %s also contains local changes.\n' "$muiPath" >&2
+remoteCommit=$(git -C "$muiPath" rev-parse --verify refs/remotes/origin/main)
+# 子模块只消费已核验的远端版本，SHA 相同时也清理本地改动。
+localChanges=$(git -C "$muiPath" status --porcelain --untracked-files=normal)
+if [ "$muiCommit" != "$remoteCommit" ] || [ -n "$localChanges" ]; then
+  git -C "$muiPath" checkout --quiet --detach --force "$remoteCommit" >&2
+  git -C "$muiPath" clean -fdq >&2
+  remaining=$(git -C "$muiPath" status --porcelain --untracked-files=normal)
+  [ -z "$remaining" ] || fail "Cannot clean $muiPath."
+  printf '[Mui] Synced %s to %s.\n' "$muiPath" "$remoteCommit" >&2
+  muiCommit=$remoteCommit
 fi
 
 if [ "$platform" = web ]; then
