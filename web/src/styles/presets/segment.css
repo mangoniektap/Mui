@@ -6,14 +6,14 @@
   --segment-ink-spread: 1.95;
   --segment-dispersion: 0.79;
   --segment-glide: 300ms;
-  --segment-overdrag: 10px;
+  --segment-overdrag: 16px;
   --segment-pull: 0.018;
   --segment-baseline: 108px;
   --segment-icon-width: 74px;
   --segment-grow: 0.04;
   --segment-scale-x: 1.21;
   --segment-scale-y: 1.38;
-  --segment-compress: 0.075;
+  --segment-compress: 0.17;
   --segment-decay: 0.7;
   --segment-rim-light: oklch(0.45 0 0);
   --segment-rim-top: 0.40;

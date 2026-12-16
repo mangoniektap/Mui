@@ -128,6 +128,15 @@ function refresh() {
   for (const m of members.values()) m.colorDirty = true
   schedule()
 }
+// 滚动只改变背景采样位置，合并连续事件，末帧保留最终位置。
+let scrollTimer = 0
+function onScroll() {
+  if (scrollTimer) return
+  scrollTimer = window.setTimeout(() => {
+    scrollTimer = 0
+    refresh()
+  }, 64)
+}
 function start() {
   resize = new ResizeObserver(refresh)
   visible = new IntersectionObserver(entries => {
@@ -159,7 +168,7 @@ function start() {
   window.addEventListener("mui-glass-background",refresh)
   window.addEventListener("transitionrun",trackMotion,true)
   window.addEventListener("animationstart",trackMotion,true)
-  window.addEventListener("scroll",refresh,true)
+  window.addEventListener("scroll",onScroll,true)
   window.addEventListener("resize",refresh)
   window.addEventListener("load",refresh,true)
 }
@@ -183,12 +192,14 @@ export function registerGlass(host: HTMLElement, kind: GlassKind) {
       changes.disconnect()
       cancelAnimationFrame(motionFrame)
       motionFrame = 0
+      clearTimeout(scrollTimer)
+      scrollTimer = 0
       clearTimeout(mediaTimer)
       mediaTimer = 0
       window.removeEventListener("mui-glass-background",refresh)
       window.removeEventListener("transitionrun",trackMotion,true)
       window.removeEventListener("animationstart",trackMotion,true)
-      window.removeEventListener("scroll",refresh,true)
+      window.removeEventListener("scroll",onScroll,true)
       window.removeEventListener("resize",refresh)
       window.removeEventListener("load",refresh,true)
       cancelAnimationFrame(frame)

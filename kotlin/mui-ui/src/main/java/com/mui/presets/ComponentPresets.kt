@@ -27,14 +27,14 @@ internal object SegmentPreset {
     const val segmentInkSpread = 1.95f
     const val segmentDispersion = 0.79f
     const val segmentGlide = 300
-    const val segmentOverdrag = 10f
+    const val segmentOverdrag = 16f
     const val segmentPull = 0.018f
     const val segmentBaseline = 108f
     const val segmentIconWidth = 74f
     const val segmentGrow = 0.04f
     const val segmentScaleX = 1.21f
     const val segmentScaleY = 1.38f
-    const val segmentCompress = 0.075f
+    const val segmentCompress = 0.17f
     const val segmentDecay = 0.7f
     val segmentRimLight = Color(0xFF555555)
     const val segmentRimTop = 0.4f

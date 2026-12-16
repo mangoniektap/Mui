@@ -38,15 +38,23 @@ export function legible(ink: RGB, bg: RGB, ratio: number = T.stateContrast) {
 }
 
 const css = (c: RGB) => "rgb(" + c.join(" ") + ")"
+const parsedColors = new Map<string, RGB>()
 function parse(value: string, base: RGB): RGB {
+  if (!value.trim() || value === "rgba(0, 0, 0, 0)") return base
+  const key = value + "|" + base.join(",")
+  const cached = parsedColors.get(key)
+  if (cached) return cached
   const ctx = canvas()
-  if (!ctx || !value.trim()) return base
+  if (!ctx) return base
   ctx.fillStyle = css(base)
   ctx.fillRect(0,0,1,1)
   ctx.fillStyle = value
   ctx.fillRect(0,0,1,1)
   const [r,g,b] = ctx.getImageData(0,0,1,1).data
-  return [r,g,b]
+  const color: RGB = [r,g,b]
+  if (parsedColors.size >= 256) parsedColors.delete(parsedColors.keys().next().value!)
+  parsedColors.set(key, color)
+  return color
 }
 
 // 隔离跨域图片，避免污染用于解析颜色的画布。

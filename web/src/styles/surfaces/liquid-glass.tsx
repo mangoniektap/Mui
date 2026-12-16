@@ -952,15 +952,25 @@ function RenderGlassLens({
     if (!live) draw();
   });
 
-  // live：常驻 rAF，每帧重画背面再重绘（球在动、背面在跟着变）
+  // 离开滚动视口后停止整条绘制链，提前一小段恢复以便预热纹理。
   useEffect(() => {
-    if (!live || noWebgl) return;
-    let raf = requestAnimationFrame(function loop() {
+    const canvas = canvasRef.current;
+    if (!live || noWebgl || !canvas) return;
+    let raf = 0;
+    function loop() {
       draw();
       raf = requestAnimationFrame(loop);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [live, noWebgl]);
+    }
+    const observer = new IntersectionObserver(entries => {
+      cancelAnimationFrame(raf);
+      if (entries[entries.length - 1].isIntersecting) raf = requestAnimationFrame(loop);
+    }, { rootMargin: "64px", scrollMargin: "64px" } as IntersectionObserverInit);
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [live, noWebgl, shared]);
 
   // 主题切换（<html> 的 class 变）→ 背面颜色可能变，纹理先标脏再重绘
   useEffect(() => {

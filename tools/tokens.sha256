@@ -6,7 +6,7 @@ d113c26a34313ce522d6c4bbed9f643dc7a4a08a25a6eba13d2c1bea82e9d1ab  web/src/styles
 96ebabf74c018c4e7089fb8fdba0f9000268c181f8b675fab8b6b0d56ca79c77  web/src/styles/tokens/typography.css
 9e28e8ea6ad8f65dec50a722bcf88aa7564d56ae194011905c3f2871e58afa9b  web/src/styles/tokens/system.css
 f03e73c2abda78aa4125397c76f671fada3feffccac305ecac8e0b97ca974d90  web/src/styles/presets/button.css
-12d6d2017076df31ca7807f59dfd353acb528968a6b246934feef00385af9e70  web/src/styles/presets/segment.css
+70006347e3ecd942ccbb2de3c809598f8180c1352986af3173636321a8a9988a  web/src/styles/presets/segment.css
 87418c625a6668682bbc225093dd68b58caccffec9d08eb46badf919378c43f6  web/src/styles/presets/input.css
 e83a22e57c268ad5bacd0593c11b07599b00687bc3e52230e5ec7fa419557488  web/src/styles/presets/switch.css
 d4dae3f42ac606a78a5b73207aafc8c38740e9410038d5d9dca19ad42727f3a7  web/src/styles/presets/slider.css
@@ -20,6 +20,6 @@ b05c91c5c7f9bf63ff8c3e0044c0d1e680b56e89c3ea4fec06c69171581fc615  kotlin/mui-ui/
 c26c84efa0b990e9035ad62340586ba03ccf986287f78d62b0596b380447b9be  kotlin/mui-ui/src/main/java/com/mui/glass/GlassTokens.kt
 aa40a1f7c4e1bd1bdf1a357443938760f6ad8aa9867cbfc12f098b9daed674d2  kotlin/mui-ui/src/main/java/com/mui/token/MuiTokens.kt
 3f30c8ccf5cb319bbaea10d3e7c5743ad567df11b5c47decd0dd415996d68338  web/src/styles/tokens/system.ts
-c771fbf3c61f6bbae39676a8d5d03e37bf6b2631e12f7f5005465cb87201c0ff  web/src/styles/presets/values.ts
-f49933b9965fbccda8808b79ed8943fc0e18ea1ca6e67ad57153a48883a35c28  kotlin/mui-ui/src/main/java/com/mui/presets/ComponentPresets.kt
+c0f23343bf8cf4772597b9ca336964ac33421e038248321062cbf58200f1afae  web/src/styles/presets/values.ts
+61d838fec74daae2e2e8f17268628272035fca429b0e07fde3ff688d5b4575d9  kotlin/mui-ui/src/main/java/com/mui/presets/ComponentPresets.kt
 10c6d8bd9ccbe2653cbbb17b21d3d70d585311f26398b5a5c334956fa257f0c3  web/src/styles/tokens/catalog.ts
